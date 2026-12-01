@@ -1,3 +1,23 @@
+# [1.0.0](https://github.com/langmail/imap-mcp/compare/v0.1.3...v1.0.0) (2026-12-01)
+
+
+### Features
+
+* rename the create-draft tool to create_draft ([#33](https://github.com/langmail/imap-mcp/issues/33)) ([2a11ee4](https://github.com/langmail/imap-mcp/commit/2a11ee48fb632dcd53562d9aad11c68876bc569a)), closes [#32](https://github.com/langmail/imap-mcp/issues/32) [#32](https://github.com/langmail/imap-mcp/issues/32)
+
+
+### BREAKING CHANGES
+
+* the tool create-draft is renamed to create_draft.
+Configs and prompts that name create-draft must use create_draft.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GUiShHa5g7XczPVrEksuP4
+
+* docs: name create_draft in the README header
+
+The header that came in from main still named the old create-draft.
+
 ## [0.1.3](https://github.com/langmail/imap-mcp/compare/v0.1.2...v0.1.3) (2026-12-01)
 
 
