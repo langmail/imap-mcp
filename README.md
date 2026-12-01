@@ -51,7 +51,7 @@
 ## ✨ Features
 
 - **Email Draft Creation**: Create draft emails that are saved to your IMAP server's drafts folder
-- **IMAP Integration**: Connect to any IMAP-compatible email server (Gmail, Outlook, etc.)
+- **IMAP Integration**: Connect to an IMAP server that accepts username-and-password login, such as Gmail with an [app password](https://support.google.com/accounts/answer/185833) instead of your account password. Providers that allow only OAuth login over IMAP, such as Outlook.com, don't work.
 - **Secure Authentication**: Uses environment variables for secure credential management
 - **MCP Compatible**: Works with Claude and other AI assistants that support the Model Context Protocol
 - **TypeScript**: Full TypeScript support with proper type definitions
