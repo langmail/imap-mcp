@@ -56,10 +56,20 @@ function setup(boxes: Imap.MailBoxes, existing: string[]) {
   registerCreateDraft(client as unknown as Imap, server as unknown as McpServer)
   const run = () =>
     handler!({ to: "jane@example.com", subject: "Hi", body: "Hello" })
-  return { client, run, openedBox: () => openedBox }
+  return { client, server, run, openedBox: () => openedBox }
 }
 
-describe("create-draft", () => {
+describe("create_draft", () => {
+  test("registers the tool as create_draft", () => {
+    const { server } = setup({ Drafts: box(["\\Drafts"]) }, ["Drafts"])
+    expect(server.tool).toHaveBeenCalledWith(
+      "create_draft",
+      expect.any(String),
+      expect.any(Object),
+      expect.any(Function),
+    )
+  })
+
   test("saves to the folder marked \\Drafts, whatever its name and nesting", async () => {
     const { client, run, openedBox } = setup(
       {

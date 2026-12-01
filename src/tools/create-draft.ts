@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 
 export function registerCreateDraft(client: Imap, server: McpServer) {
   server.tool(
-    "create-draft",
+    "create_draft",
     "Creates a draft email message",
     {
       to: z.string(),

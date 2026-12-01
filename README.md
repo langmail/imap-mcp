@@ -11,7 +11,7 @@
 
 <p align="center">
   <b>An MCP server that lets your AI agent save email drafts to any IMAP mailbox.</b><br>
-  It gives your agent one tool, <code>create-draft</code>, which saves a message to your Drafts folder for you to review and send. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
+  It gives your agent one tool, <code>create_draft</code>, which saves a message to your Drafts folder for you to review and send. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
 </p>
 
 <p align="center">
@@ -70,7 +70,7 @@ node dist/index.js
 
 ## Available Tools
 
-### `create-draft`
+### `create_draft`
 
 Creates a draft email message and saves it to the IMAP server's drafts folder.
 
