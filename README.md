@@ -1,37 +1,41 @@
-# imap-mcp
+<p align="center">
+  <a href="https://langmail.me/?ref=imap-mcp">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/langmail/.github/main/assets/wordmark-dark.svg">
+      <img alt="Langmail" src="https://raw.githubusercontent.com/langmail/.github/main/assets/wordmark-light.svg" width="120">
+    </picture>
+  </a>
+</p>
 
-<div align="center">
+<h1 align="center">imap-mcp</h1>
 
-📧 An IMAP Model Context Protocol (MCP) server to expose IMAP operations as tools for AI assistants.
+<p align="center">
+  <b>An MCP server that lets your AI agent save email drafts to any IMAP mailbox.</b><br>
+  It gives your agent one tool, <code>create-draft</code>, which saves a message to your Drafts folder for you to review and send. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
+</p>
 
-[![MIT License](https://img.shields.io/badge/License-MIT-green.svg)](https://choosealicense.com/licenses/mit/)
-[![code style: prettier](https://img.shields.io/badge/code_style-prettier-ff69b4.svg?style=flat-square)](https://github.com/prettier/prettier)
-[![MCP Compatible](https://img.shields.io/badge/MCP-Compatible-purple.svg)](https://modelcontextprotocol.io)
-[![semantic-release: angular](https://img.shields.io/badge/semantic--release-angular-e10079?logo=semantic-release)](https://github.com/semantic-release/semantic-release)
+<p align="center">
+  <a href="https://www.npmjs.com/package/imap-mcp"><img alt="npm" src="https://img.shields.io/npm/v/imap-mcp?style=flat-square"></a>
+  <a href="https://github.com/langmail/imap-mcp/actions/workflows/release.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/langmail/imap-mcp/release.yml?branch=main&style=flat-square&label=CI"></a>
+  <a href="https://github.com/langmail/imap-mcp#license"><img alt="License" src="https://img.shields.io/npm/l/imap-mcp?style=flat-square"></a>
+</p>
 
-Maintained by the team behind Langmail. Want mail, calendar and contacts for your agent over one hosted MCP, with OAuth and nothing to run? → [langmail.me](https://langmail.me/?ref=imap-mcp)
+<p align="center">
+  <a href="https://discord.gg/CabhN3xuyk"><img alt="Join us on Discord" src="https://img.shields.io/badge/Join%20us%20on%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" height="40"></a>
+</p>
 
-</div>
+<p align="center">
+  <a href="#available-tools">Tools</a> ·
+  <a href="https://github.com/langmail/imap-mcp/blob/main/CHANGELOG.md">Changelog</a> ·
+  <a href="https://langmail.me/?ref=imap-mcp">Hosted version</a>
+</p>
 
-## ✨ Features
-
-- **Email Draft Creation**: Create draft emails that are saved to your IMAP server's drafts folder
-- **IMAP Integration**: Connect to any IMAP-compatible email server (Gmail, Outlook, etc.)
-- **Secure Authentication**: Uses environment variables for secure credential management
-- **MCP Compatible**: Works with Claude and other AI assistants that support the Model Context Protocol
-- **TypeScript**: Full TypeScript support with proper type definitions
-
-## Setup
-
-```
+```json
 {
   "mcpServers": {
-    ...,
     "imap": {
       "command": "npx",
-      "args": [
-        "imap-mcp"
-      ],
+      "args": ["imap-mcp"],
       "env": {
         "IMAP_HOST": "<IMAP host>",
         "IMAP_PORT": "<IMAP port>",
@@ -43,6 +47,14 @@ Maintained by the team behind Langmail. Want mail, calendar and contacts for you
   }
 }
 ```
+
+## ✨ Features
+
+- **Email Draft Creation**: Create draft emails that are saved to your IMAP server's drafts folder
+- **IMAP Integration**: Connect to any IMAP-compatible email server (Gmail, Outlook, etc.)
+- **Secure Authentication**: Uses environment variables for secure credential management
+- **MCP Compatible**: Works with Claude and other AI assistants that support the Model Context Protocol
+- **TypeScript**: Full TypeScript support with proper type definitions
 
 ## Usage
 

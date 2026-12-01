@@ -1,5 +1,5 @@
 import Imap from "imap"
-import { z } from "zod"
+import { z } from "zod/v4"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 
 export function registerCreateDraft(client: Imap, server: McpServer) {
