@@ -1,3 +1,10 @@
+## [0.1.3](https://github.com/langmail/imap-mcp/compare/v0.1.2...v0.1.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** bump the npm-minor-and-patch group across 1 directory with 12 updates ([#19](https://github.com/langmail/imap-mcp/issues/19)) ([152d40c](https://github.com/langmail/imap-mcp/commit/152d40cd62b9190dc56a089fe05ce127545ac5bf))
+
 ## [0.1.2](https://github.com/langmail/imap-mcp/compare/v0.1.1...v0.1.2) (2026-11-26)
 
 
