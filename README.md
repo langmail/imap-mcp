@@ -58,7 +58,7 @@ node dist/index.js
 
 ## Available Tools
 
-### `create-draft`
+### `create_draft`
 
 Creates a draft email message and saves it to the IMAP server's drafts folder.
 
