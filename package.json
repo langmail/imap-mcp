@@ -9,7 +9,9 @@
     "imap-mcp": "dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE-APACHE",
+    "LICENSE-MIT"
   ],
   "scripts": {
     "build": "tsc && shx chmod +x dist/*.js",
@@ -32,7 +34,7 @@
   },
   "homepage": "https://github.com/langmail/imap-mcp#readme",
   "author": "Dominik Grusemann",
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "dotenv": "^16.5.0",
