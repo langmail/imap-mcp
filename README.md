@@ -68,9 +68,29 @@ npx tsc
 node dist/index.js
 ```
 
+## Access levels
+
+`--access` or `MCP_ACCESS` sets what the agent may do through imap-mcp. The flag wins when both are set; changing the level needs a restart of the server.
+
+| Level | The agent may | Tools |
+| --- | --- | --- |
+| `read-only` | Read the mailbox | None yet |
+| `no-send` | Also change the mailbox, but send nothing and reach no one else | `create_draft` |
+| `everything` (default) | Also reach other people | `create_draft` |
+
+A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. An unknown value stops the server at start with exit code 2. The level is logged on stderr at start.
+
+For example, to start the server read-only:
+
+```json
+"args": ["imap-mcp", "--access", "read-only"]
+```
+
 ## Available Tools
 
 ### `create_draft`
+
+Access level: `no-send`.
 
 Creates a draft email message and saves it to the IMAP server's drafts folder.
 

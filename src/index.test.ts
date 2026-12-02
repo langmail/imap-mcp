@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import Imap from "imap"
+import { restrictToAccess } from "./access.js"
 
 // Mock the dependencies
 vi.mock("@modelcontextprotocol/sdk/server/mcp.js")
@@ -10,10 +11,18 @@ vi.mock("imap")
 vi.mock("./tools/create-draft.js", () => ({
   registerCreateDraft: vi.fn(),
 }))
+vi.mock("./access.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./access.js")>()),
+  restrictToAccess: vi.fn(),
+}))
 
 describe("main", () => {
+  const argv = process.argv
+
   beforeEach(() => {
     vi.clearAllMocks()
+    process.argv = ["node", "imap-mcp"]
+    delete process.env.MCP_ACCESS
     // Mock environment variables
     process.env.IMAP_USERNAME = "test@example.com"
     process.env.IMAP_PASSWORD = "testpass"
@@ -23,8 +32,22 @@ describe("main", () => {
   })
 
   afterEach(() => {
+    process.argv = argv
+    delete process.env.MCP_ACCESS
     vi.restoreAllMocks()
   })
+
+  function mockServer() {
+    const server = { connect: vi.fn().mockResolvedValue(undefined) }
+    vi.mocked(McpServer).mockImplementation(
+      () => server as unknown as McpServer,
+    )
+    vi.mocked(StdioServerTransport).mockImplementation(
+      () => ({}) as unknown as StdioServerTransport,
+    )
+    vi.mocked(Imap).mockImplementation(() => ({}) as unknown as Imap)
+    return server
+  }
 
   it("starts the mcp server", async () => {
     const mockServer = {
@@ -64,5 +87,49 @@ describe("main", () => {
     // Verify transport was created and server connected
     expect(StdioServerTransport).toHaveBeenCalled()
     expect(mockServer.connect).toHaveBeenCalledWith(mockTransport)
+  })
+
+  it("defaults to everything and logs the level on stderr", async () => {
+    mockServer()
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {})
+    const { main } = await import("./index.js")
+    await main()
+    expect(restrictToAccess).toHaveBeenCalledWith(
+      expect.anything(),
+      "everything",
+    )
+    expect(stderr).toHaveBeenCalledWith(
+      "imap-mcp started with access level everything",
+    )
+  })
+
+  it("takes the --access flag over MCP_ACCESS", async () => {
+    mockServer()
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    process.env.MCP_ACCESS = "no-send"
+    process.argv = ["node", "imap-mcp", "--access", "read-only"]
+    const { main } = await import("./index.js")
+    await main()
+    expect(restrictToAccess).toHaveBeenCalledWith(
+      expect.anything(),
+      "read-only",
+    )
+  })
+
+  it("stops with exit code 2 on an unknown level", async () => {
+    const server = mockServer()
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {})
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("exit")
+    })
+    process.env.MCP_ACCESS = "send-only"
+    const { main } = await import("./index.js")
+    await expect(main()).rejects.toThrow("exit")
+    expect(exit).toHaveBeenCalledWith(2)
+    expect(stderr).toHaveBeenCalledTimes(1)
+    expect(stderr).toHaveBeenCalledWith(
+      'imap-mcp cannot start: MCP_ACCESS (--access): "send-only" is not an access level; use read-only, no-send, everything',
+    )
+    expect(server.connect).not.toHaveBeenCalled()
   })
 })
