@@ -1,3 +1,10 @@
+## [1.0.1](https://github.com/langmail/imap-mcp/compare/v1.0.0...v1.0.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **license:** offer imap-mcp under MIT OR Apache-2.0 ([#52](https://github.com/langmail/imap-mcp/issues/52)) ([0e294fd](https://github.com/langmail/imap-mcp/commit/0e294fd6ae336abafa69c7f79a65ef59ebf4578d)), closes [#37](https://github.com/langmail/imap-mcp/issues/37)
+
 # [1.0.0](https://github.com/langmail/imap-mcp/compare/v0.1.3...v1.0.0) (2026-12-01)
 
 
