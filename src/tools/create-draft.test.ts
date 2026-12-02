@@ -125,12 +125,14 @@ describe("create_draft", () => {
   })
 
   test("reports a connection or login failure as a tool error", async () => {
-    const { client, run } = setup([], [], {
-      connectError: new Error("Authentication failed"),
+    // imapflow's shape for a server's NO: a generic message, the reason apart
+    const connectError = Object.assign(new Error("Command failed"), {
+      responseText: "[AUTHENTICATIONFAILED] Invalid credentials",
     })
+    const { client, run } = setup([], [], { connectError })
 
     await expect(run()).rejects.toThrow(
-      "IMAP connection error: Authentication failed",
+      "IMAP connection error: [AUTHENTICATIONFAILED] Invalid credentials",
     )
     expect(client.on).toHaveBeenCalledWith("error", expect.any(Function))
     expect(client.list).not.toHaveBeenCalled()

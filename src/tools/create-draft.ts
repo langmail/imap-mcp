@@ -94,6 +94,14 @@ export function findDraftsFolder(folders: ListResponse[]): string | undefined {
   )?.path
 }
 
+/**
+ * imapflow reports a server's NO or BAD as "Command failed" and keeps the
+ * server's reason in `responseText`, which is what the user needs to see.
+ */
 function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
+  if (!(err instanceof Error)) return String(err)
+  const { responseText } = err as { responseText?: unknown }
+  return typeof responseText === "string" && responseText
+    ? responseText
+    : err.message
 }

@@ -22,6 +22,8 @@ export async function main() {
       pass: process.env.IMAP_PASSWORD || "",
     },
     tls: { rejectUnauthorized: false },
+    // Like the imap package, never upgrade a non-SSL connection with STARTTLS.
+    doSTARTTLS: false,
     // imapflow logs to stdout by default, which carries the MCP protocol.
     logger: false as const,
   }

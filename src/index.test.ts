@@ -60,6 +60,7 @@ describe("main", () => {
       secure: true,
       auth: { user: "test@example.com", pass: "testpass" },
       tls: { rejectUnauthorized: false },
+      doSTARTTLS: false,
       logger: false,
     })
 
