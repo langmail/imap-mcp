@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest"
-import type Imap from "imap"
+import type { ImapFlow, ListResponse } from "imapflow"
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { registerCreateDraft } from "./create-draft.js"
 
@@ -10,42 +10,43 @@ type Handler = (args: {
   from?: string
 }) => Promise<{ content: { type: string; text: string }[] }>
 
-function box(
-  attribs: string[],
-  children: Imap.MailBoxes | null = null,
-): Imap.Folder {
+function folder(path: string, flags: string[]): ListResponse {
+  const segments = path.split("/")
   return {
-    attribs,
+    path,
+    pathAsListed: path,
+    name: segments[segments.length - 1],
     delimiter: "/",
-    children: children as Imap.MailBoxes,
-    parent: null as never,
+    parent: segments.slice(0, -1),
+    parentPath: segments.slice(0, -1).join("/"),
+    flags: new Set(flags),
+    listed: true,
+    subscribed: true,
   }
 }
 
-function setup(boxes: Imap.MailBoxes, existing: string[]) {
-  const listeners: Record<string, (...args: unknown[]) => void> = {}
+function setup(
+  folders: ListResponse[],
+  existing: string[],
+  { connectError }: { connectError?: Error } = {},
+) {
   let openedBox: string | undefined
   const client = {
-    once: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      listeners[event] = cb
+    on: vi.fn(),
+    connect: vi.fn(async () => {
+      if (connectError) throw connectError
     }),
-    connect: vi.fn(() => listeners.ready()),
-    getBoxes: vi.fn((cb: (err: Error | null, b: Imap.MailBoxes) => void) =>
-      cb(null, boxes),
-    ),
-    openBox: vi.fn(
-      (name: string, _readOnly: boolean, cb: (err: Error | null) => void) => {
-        if (existing.includes(name)) {
-          openedBox = name
-          cb(null)
-        } else {
-          cb(new Error(`Mailbox doesn't exist: ${name}`))
-        }
-      },
-    ),
-    append: vi.fn((_msg: string, _opts: unknown, cb: (err: null) => void) =>
-      cb(null),
-    ),
+    list: vi.fn(async () => folders),
+    mailboxOpen: vi.fn(async (path: string) => {
+      if (!existing.includes(path)) {
+        throw new Error(`Mailbox doesn't exist: ${path}`)
+      }
+      openedBox = path
+      return { path }
+    }),
+    append: vi.fn(async () => ({ destination: openedBox })),
+    logout: vi.fn(async () => {}),
+    close: vi.fn(),
   }
   let handler: Handler | undefined
   const server = {
@@ -53,7 +54,10 @@ function setup(boxes: Imap.MailBoxes, existing: string[]) {
       handler = args[args.length - 1] as Handler
     }),
   }
-  registerCreateDraft(client as unknown as Imap, server as unknown as McpServer)
+  registerCreateDraft(
+    () => client as unknown as ImapFlow,
+    server as unknown as McpServer,
+  )
   const run = () =>
     handler!({ to: "jane@example.com", subject: "Hi", body: "Hello" })
   return { client, server, run, openedBox: () => openedBox }
@@ -61,7 +65,7 @@ function setup(boxes: Imap.MailBoxes, existing: string[]) {
 
 describe("create_draft", () => {
   test("registers the tool as create_draft", () => {
-    const { server } = setup({ Drafts: box(["\\Drafts"]) }, ["Drafts"])
+    const { server } = setup([folder("Drafts", ["\\Drafts"])], ["Drafts"])
     expect(server.tool).toHaveBeenCalledWith(
       "create_draft",
       expect.any(String),
@@ -72,35 +76,39 @@ describe("create_draft", () => {
 
   test("saves to the folder marked \\Drafts, whatever its name and nesting", async () => {
     const { client, run, openedBox } = setup(
-      {
-        INBOX: box(["\\HasNoChildren"]),
-        "[Gmail]": box(["\\Noselect", "\\HasChildren"], {
-          "All Mail": box(["\\All"]),
-          Entwürfe: box(["\\HasNoChildren", "\\Drafts"]),
-        }),
-        Drafts: box([]),
-      },
+      [
+        folder("INBOX", ["\\HasNoChildren"]),
+        folder("[Gmail]", ["\\Noselect", "\\HasChildren"]),
+        folder("[Gmail]/All Mail", ["\\All"]),
+        folder("[Gmail]/Entwürfe", ["\\HasNoChildren", "\\Drafts"]),
+        folder("Drafts", []),
+      ],
       ["[Gmail]/Entwürfe", "Drafts"],
     )
 
     const result = await run()
 
     expect(openedBox()).toBe("[Gmail]/Entwürfe")
-    expect(client.append).toHaveBeenCalledOnce()
+    expect(client.append).toHaveBeenCalledExactlyOnceWith(
+      "[Gmail]/Entwürfe",
+      "From: \r\nTo: jane@example.com\r\nSubject: Hi\r\n\r\nHello",
+      ["\\Draft"],
+    )
     expect(result.content[0].text).toBe(
       "Draft created successfully for jane@example.com",
     )
+    expect(client.logout).toHaveBeenCalledOnce()
   })
 
   test("falls back to INBOX.Drafts or Drafts when no folder is marked \\Drafts", async () => {
     const { client, run, openedBox } = setup(
-      { INBOX: box([]), Drafts: box([]) },
+      [folder("INBOX", []), folder("Drafts", [])],
       ["Drafts"],
     )
 
     await run()
 
-    expect(client.openBox.mock.calls.map((c) => c[0])).toEqual([
+    expect(client.mailboxOpen.mock.calls.map((c) => c[0])).toEqual([
       "INBOX.Drafts",
       "Drafts",
     ])
@@ -109,9 +117,22 @@ describe("create_draft", () => {
   })
 
   test("fails when no drafts folder can be opened", async () => {
-    const { client, run } = setup({ INBOX: box([]) }, [])
+    const { client, run } = setup([folder("INBOX", [])], [])
 
     await expect(run()).rejects.toThrow("Failed to open drafts folder")
     expect(client.append).not.toHaveBeenCalled()
+    expect(client.logout).toHaveBeenCalledOnce()
+  })
+
+  test("reports a connection or login failure as a tool error", async () => {
+    const { client, run } = setup([], [], {
+      connectError: new Error("Authentication failed"),
+    })
+
+    await expect(run()).rejects.toThrow(
+      "IMAP connection error: Authentication failed",
+    )
+    expect(client.on).toHaveBeenCalledWith("error", expect.any(Function))
+    expect(client.list).not.toHaveBeenCalled()
   })
 })

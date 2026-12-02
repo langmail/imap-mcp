@@ -1,8 +1,14 @@
-import Imap from "imap"
+import type { ImapFlow, ListResponse } from "imapflow"
 import { z } from "zod/v4"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 
-export function registerCreateDraft(client: Imap, server: McpServer) {
+/** Folders tried in order when the server marks none as `\Drafts`. */
+const FALLBACK_DRAFTS_FOLDERS = ["INBOX.Drafts", "Drafts"]
+
+export function registerCreateDraft(
+  createClient: () => ImapFlow,
+  server: McpServer,
+) {
   server.tool(
     "create_draft",
     "Creates a draft email message",
@@ -13,101 +19,81 @@ export function registerCreateDraft(client: Imap, server: McpServer) {
       from: z.string().optional(),
     },
     async ({ to, subject, body, from }) => {
-      return new Promise((resolve, reject) => {
-        client.once("ready", () => {
-          client.getBoxes((err, boxes) => {
-            const draftsPath = err ? undefined : findDraftsFolder(boxes)
-            if (draftsPath) {
-              client.openBox(draftsPath, false, (err) => {
-                if (err) {
-                  reject(
-                    new Error(`Failed to open drafts folder: ${err.message}`),
-                  )
-                  return
-                }
-                createDraftMessage()
-              })
-              return
-            }
-            openFallbackDraftsFolder()
-          })
+      const client = createClient()
+      // An unhandled "error" event would crash the server; the failing
+      // command rejects as well, so the tool call reports it.
+      client.on("error", () => {})
 
-          function openFallbackDraftsFolder() {
-            client.openBox("INBOX.Drafts", false, (err) => {
-              if (err) {
-                // Try opening "Drafts" folder instead
-                client.openBox("Drafts", false, (err2) => {
-                  if (err2) {
-                    reject(
-                      new Error(
-                        `Failed to open drafts folder: ${err2.message}`,
-                      ),
-                    )
-                    return
-                  }
-                  createDraftMessage()
-                })
-                return
-              }
-              createDraftMessage()
-            })
-          }
+      try {
+        await client.connect()
+      } catch (err) {
+        client.close()
+        throw new Error(`IMAP connection error: ${errorMessage(err)}`)
+      }
 
-          function createDraftMessage() {
-            const message = [
-              `From: ${from || process.env.IMAP_USERNAME || ""}`,
-              `To: ${to}`,
-              `Subject: ${subject}`,
-              "",
-              body,
-            ].join("\r\n")
+      try {
+        const draftsPath = await openDraftsFolder(client)
 
-            client.append(message, { flags: ["\\Draft"] }, (err) => {
-              if (err) {
-                reject(new Error(`Failed to create draft: ${err.message}`))
-                return
-              }
-              resolve({
-                content: [
-                  {
-                    type: "text",
-                    text: `Draft created successfully for ${to}`,
-                  },
-                ],
-              })
-            })
-          }
-        })
+        const message = [
+          `From: ${from || process.env.IMAP_USERNAME || ""}`,
+          `To: ${to}`,
+          `Subject: ${subject}`,
+          "",
+          body,
+        ].join("\r\n")
 
-        client.once("error", (err: Error) => {
-          reject(new Error(`IMAP connection error: ${err.message}`))
-        })
+        try {
+          await client.append(draftsPath, message, ["\\Draft"])
+        } catch (err) {
+          throw new Error(`Failed to create draft: ${errorMessage(err)}`)
+        }
 
-        client.connect()
-      })
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Draft created successfully for ${to}`,
+            },
+          ],
+        }
+      } finally {
+        await client.logout().catch(() => client.close())
+      }
     },
   )
 }
 
 /**
- * Returns the full path of the folder the server marks with the `\Drafts`
- * special-use attribute (RFC 6154), or undefined if none is marked.
+ * Opens the folder marked `\Drafts`, or else the first fallback folder that
+ * exists, and returns its path.
  */
-export function findDraftsFolder(
-  boxes: Imap.MailBoxes,
-  parents: string[] = [],
-): string | undefined {
-  for (const [name, box] of Object.entries(boxes)) {
-    const segments = [...parents, name]
-    if (box.attribs?.some((a) => a.toLowerCase() === "\\drafts")) {
-      // A parent the server doesn't list has no delimiter of its own, so join
-      // with the matched folder's, the server's one hierarchy separator.
-      return segments.join(box.delimiter ?? "")
-    }
-    if (box.children) {
-      const found = findDraftsFolder(box.children, segments)
-      if (found) return found
+async function openDraftsFolder(client: ImapFlow): Promise<string> {
+  const folders = await client.list().catch(() => [])
+  const marked = findDraftsFolder(folders)
+  const candidates = marked ? [marked] : FALLBACK_DRAFTS_FOLDERS
+
+  let lastError: unknown
+  for (const path of candidates) {
+    try {
+      await client.mailboxOpen(path)
+      return path
+    } catch (err) {
+      lastError = err
     }
   }
-  return undefined
+  throw new Error(`Failed to open drafts folder: ${errorMessage(lastError)}`)
+}
+
+/**
+ * Returns the path of the folder the server marks with the `\Drafts`
+ * special-use attribute (RFC 6154), or undefined if none is marked.
+ */
+export function findDraftsFolder(folders: ListResponse[]): string | undefined {
+  return folders.find((folder) =>
+    [...folder.flags].some((flag) => flag.toLowerCase() === "\\drafts"),
+  )?.path
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
