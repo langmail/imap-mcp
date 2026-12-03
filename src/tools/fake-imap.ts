@@ -35,6 +35,8 @@ export interface FakeFolder {
   flags?: string[]
   specialUse?: string
   uidValidity?: number
+  /** Every STORE and MOVE out of this folder gets NO, as without write rights. */
+  refuseWrites?: boolean
   /** PERMANENTFLAGS on a read-write open; left out, the server sends none. */
   permanentFlags?: string[]
   messages: FakeMessage[]
@@ -88,7 +90,7 @@ function parseRanges(range: string): number[] {
 
 export function fakeClient(
   folders: FakeFolder[],
-  capabilities: string[] = ["MOVE", "UIDPLUS"],
+  capabilities: string[] = ["MOVE", "UIDPLUS", "OBJECTID"],
 ) {
   let open: FakeFolder | undefined
   const commands: string[] = []
@@ -171,11 +173,13 @@ export function fakeClient(
       }
     }),
     messageFlagsAdd: vi.fn(async (range: string, flags: string[]) => {
+      if (open?.refuseWrites) return false
       commands.push(`STORE ${open?.path} ${range} +${flags.join(" ")}`)
       setFlags(range, (set) => flags.forEach((f) => set.add(f)))
       return true
     }),
     messageFlagsRemove: vi.fn(async (range: string, flags: string[]) => {
+      if (open?.refuseWrites) return false
       commands.push(`STORE ${open?.path} ${range} -${flags.join(" ")}`)
       setFlags(range, (set) => flags.forEach((f) => set.delete(f)))
       return true
@@ -183,7 +187,7 @@ export function fakeClient(
     messageMove: vi.fn(async (range: string, destination: string) => {
       const source = open
       const dest = folders.find((f) => f.path === destination)
-      if (!source || !dest) return false
+      if (!source || !dest || source.refuseWrites) return false
       const uids = parseRanges(range)
       const moving = source.messages.filter((m) => uids.includes(m.uid))
       let next = Math.max(0, ...dest.messages.map((m) => m.uid)) + 1
@@ -206,9 +210,18 @@ export function fakeClient(
       }
       return { path: source.path, destination }
     }),
-    search: vi.fn(async (q: SearchObject) =>
-      (open?.messages ?? []).filter((m) => matches(m, q)).map((m) => m.uid),
-    ),
+    search: vi.fn(async (q: SearchObject) => {
+      // imapflow refuses EMAILID without OBJECTID or Gmail's extension.
+      const stable = ["OBJECTID", "X-GM-EXT-1"].some((c) =>
+        capabilities.includes(c),
+      )
+      if (JSON.stringify(q).includes('"emailId"') && !stable) {
+        throw new Error("Missing server extension")
+      }
+      return (open?.messages ?? [])
+        .filter((m) => matches(m, q))
+        .map((m) => m.uid)
+    }),
     fetch: vi.fn(async function* (range: string) {
       for (const uid of parseRanges(range)) {
         const m = find(uid)

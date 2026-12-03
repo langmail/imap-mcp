@@ -42,6 +42,7 @@ export interface Location {
 }
 
 export const NOT_FOUND = "not found"
+const NOT_AN_ID = "not a message id"
 
 /** What happened to one id. */
 export type Outcome =
@@ -78,7 +79,7 @@ export async function locateMessages(
   for (const id of ids) {
     const ref: MessageRef | undefined = decodeMessageId(id)
     if (!ref) {
-      failed.push({ id, status: "failed", reason: "not a message id" })
+      failed.push({ id, status: "failed", reason: NOT_AN_ID })
     } else if (ref.kind === "stable") {
       stable.set(ref.emailId, id)
     } else {
@@ -153,6 +154,13 @@ export function byFolder(
 /** Gmail's All Mail: every message that is not in Spam or Trash. */
 export const isAllMail = (folder: ListResponse): boolean =>
   folder.specialUse?.toLowerCase() === "\\all"
+
+/**
+ * A folder that shows messages by a flag (Gmail's Starred and Important):
+ * moving a message out of it clears the flag, so it is never a source.
+ */
+const isFlagView = (folder: ListResponse): boolean =>
+  ["\\flagged", "\\important"].includes(folder.specialUse?.toLowerCase() ?? "")
 
 /**
  * Moves each listed copy into `destination`, folder by folder, with UID
@@ -235,7 +243,7 @@ export function formatBatchResult(
   if (already > 0) text += ` ${already} message(s) ${opts.already}.`
   if (failed.length === 0) return textResult(text)
   text += ` Not updated (${failed.length}): ${failed.map((f) => `${f.id} (${f.reason})`).join(", ")}.`
-  if (failed.some((f) => f.reason === NOT_FOUND)) {
+  if (failed.some((f) => f.reason === NOT_FOUND || f.reason === NOT_AN_ID)) {
     text += " Re-run search_emails or get_thread for current ids."
   }
   const refused = failed.some((f) => f.reason !== NOT_FOUND)
@@ -270,17 +278,19 @@ export async function fileMessages(
 }
 
 /**
- * Every copy outside `destination`. On Gmail, All Mail follows the other
+ * Every copy outside `destination`, flag views left out. On Gmail, All Mail follows the other
  * folders (labels), so it is a source only when the message is in no other
  * folder, the destination included.
  */
 export function copiesOutside(destination: ListResponse) {
   return (locations: Location[]): Location[] => {
-    const others = locations.filter((l) => l.folder.path !== destination.path)
+    const others = locations.filter(
+      (l) => l.folder.path !== destination.path && !isFlagView(l.folder),
+    )
     const labelled = others.filter((l) => !isAllMail(l.folder))
     if (labelled.length > 0) return labelled
     // Already in the destination, and in All Mail only because of it.
-    if (others.length < locations.length) return []
+    if (locations.some((l) => l.folder.path === destination.path)) return []
     return others
   }
 }

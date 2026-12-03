@@ -107,7 +107,7 @@ describe("archive_emails", () => {
     const result = await archiveEmails(createClient, { ids: ["nope"] })
     expect(result.isError).toBe(true)
     expect(result.content[0].text).toBe(
-      "Archived 0 message(s). Not updated (1): nope (not a message id).",
+      "Archived 0 message(s). Not updated (1): nope (not a message id). Re-run search_emails or get_thread for current ids.",
     )
   })
 
@@ -151,7 +151,7 @@ describe("archive_emails", () => {
   test("without MOVE, copies and expunges only those UIDs (UIDPLUS)", async () => {
     const data = folders()
     data[0].messages.push(msg(5, undefined, ["\\Deleted"]))
-    const { client, createClient } = fakeClient(data, ["UIDPLUS"])
+    const { client, createClient } = fakeClient(data, ["UIDPLUS", "OBJECTID"])
     const result = await archiveEmails(createClient, { ids: [stable("m1")] })
     expect(result.content[0].text).toBe("Archived 1 message(s).")
     expect(client.commands).toEqual([
@@ -166,7 +166,7 @@ describe("archive_emails", () => {
   test("without MOVE and UIDPLUS, leaves a folder with other deleted messages alone", async () => {
     const data = folders()
     data[0].messages.push(msg(5, undefined, ["\\Deleted"]))
-    const { client, createClient } = fakeClient(data, [])
+    const { client, createClient } = fakeClient(data, ["OBJECTID"])
     const result = await archiveEmails(createClient, { ids: [stable("m1")] })
     expect(result.isError).toBe(true)
     expect(result.content[0].text).toContain(
@@ -174,5 +174,18 @@ describe("archive_emails", () => {
     )
     expect(client.commands).toEqual([])
     expect(subjects(data[0])).toEqual(["Message 1", "Message 2", "Message 5"])
+  })
+
+  test("a folder that refuses the move names its ids, and the rest still move", async () => {
+    const data = folders()
+    data[2].refuseWrites = true
+    const { createClient } = fakeClient(data)
+    const result = await archiveEmails(createClient, {
+      ids: [stable("m1"), stable("m3")],
+    })
+    expect(result.isError).toBeUndefined()
+    expect(result.content[0].text).toBe(
+      `Archived 1 message(s). Not updated (1): ${stable("m3")} (the server refused the move out of Junk).`,
+    )
   })
 })

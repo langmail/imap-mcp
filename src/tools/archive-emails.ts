@@ -81,7 +81,7 @@ export const ARCHIVE_EMAILS_DESCRIPTION =
   "re-running it on the same ids is harmless. Takes message ids " +
   "from search_emails or get_thread; pass all of a thread's ids to archive the conversation. On " +
   "servers without a stable message id (OBJECTID or Gmail) an archived message gets a new id, so " +
-  "search again before acting on it once more. " +
+  "search again before acting on it once more. On a server with neither MOVE nor UIDPLUS, a folder holding other deleted messages is left alone and its ids are listed. " +
   "To file into a specific folder use move_emails; to delete use trash_emails. Reports how " +
   "many messages were archived and lists any id that could not be archived, with the reason."
 

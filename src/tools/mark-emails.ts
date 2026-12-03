@@ -100,6 +100,7 @@ export async function markEmails(
         const keepsTodo =
           !permanent || permanent.has("\\*") || permanent.has(TODO_KEYWORD)
         const idOf = new Map(entries.map((e) => [e.uid, e.id]))
+        const pending = new Set<string>()
         const add = new Map<string, number[]>()
         const remove = new Map<string, number[]>()
         for await (const msg of client.fetch(
@@ -122,22 +123,31 @@ export async function markEmails(
             if (has.has(flag) === set) continue
             const target = set ? add : remove
             target.set(flag, [...(target.get(flag) ?? []), msg.uid])
-            changed.add(id)
+            pending.add(id)
           }
         }
+        // imapflow answers a refused STORE with false, not an error.
         for (const [flag, uids] of add) {
-          await client.messageFlagsAdd(uidRanges(uids), [flag], { uid: true })
+          if (
+            !(await client.messageFlagsAdd(uidRanges(uids), [flag], {
+              uid: true,
+            }))
+          ) {
+            throw new Error(`the server refused to set ${flag} in ${path}`)
+          }
         }
         for (const [flag, uids] of remove) {
-          await client.messageFlagsRemove(uidRanges(uids), [flag], {
-            uid: true,
-          })
+          if (
+            !(await client.messageFlagsRemove(uidRanges(uids), [flag], {
+              uid: true,
+            }))
+          ) {
+            throw new Error(`the server refused to clear ${flag} in ${path}`)
+          }
         }
+        pending.forEach((id) => changed.add(id))
       } catch (err) {
-        for (const e of entries) {
-          changed.delete(e.id)
-          failed.set(e.id, errorMessage(err))
-        }
+        entries.forEach((e) => failed.set(e.id, errorMessage(err)))
       }
     }
     const outcomes = new Map<string, Outcome>(

@@ -159,4 +159,37 @@ describe("move_emails", () => {
     )
     expect(client.commands).toEqual([])
   })
+
+  test("on Gmail, never moves out of Starred or Important, so the star stays", async () => {
+    const data: FakeFolder[] = [
+      { path: "INBOX", messages: [msg(1, "g1", ["\\Flagged"])] },
+      {
+        path: "[Gmail]/All Mail",
+        specialUse: "\\All",
+        messages: [msg(7, "g1")],
+      },
+      {
+        path: "[Gmail]/Starred",
+        specialUse: "\\Flagged",
+        messages: [msg(8, "g1")],
+      },
+      {
+        path: "[Gmail]/Important",
+        specialUse: "\\Important",
+        messages: [msg(9, "g1")],
+      },
+      { path: "Work", messages: [] },
+    ]
+    const { client, createClient } = fakeClient(data, [
+      "MOVE",
+      "UIDPLUS",
+      "X-GM-EXT-1",
+    ])
+    const result = await moveEmails(createClient, {
+      ids: [stable("g1")],
+      mailbox: "Work",
+    })
+    expect(result.content[0].text).toBe("Moved 1 message(s) to Work.")
+    expect(client.commands).toEqual(["MOVE INBOX 1 Work"])
+  })
 })

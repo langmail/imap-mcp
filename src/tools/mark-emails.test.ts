@@ -120,4 +120,31 @@ describe("mark_emails", () => {
     })
     expect(client.connect).not.toHaveBeenCalled()
   })
+
+  test("a refused STORE is reported, not counted as marked", async () => {
+    const data = folders()
+    data[0].refuseWrites = true
+    const { createClient } = fakeClient(data)
+    const result = await markEmails(createClient, {
+      ids: [stable("m1")],
+      read: true,
+    })
+    expect(result.isError).toBe(true)
+    expect(result.content[0].text).toBe(
+      `Marked 0 message(s) as read. Not updated (1): ${stable("m1")} (the server refused to set \\Seen in INBOX).`,
+    )
+  })
+
+  test("marks a message in several folders once", async () => {
+    const data = folders()
+    data[1].messages.push(msg(5, "m1"))
+    const { createClient } = fakeClient(data)
+    const result = await markEmails(createClient, {
+      ids: [stable("m1")],
+      starred: true,
+    })
+    expect(result.content[0].text).toBe("Marked 1 message(s) as starred.")
+    expect(data[0].messages[0].flags).toEqual(["\\Flagged"])
+    expect(data[1].messages[0].flags).toEqual(["\\Flagged"])
+  })
 })

@@ -11,7 +11,7 @@
 
 <p align="center">
   <b>An MCP server that lets your AI agent search, read and draft email in any IMAP mailbox.</b><br>
-  Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, files them with <code>archive_emails</code>, <code>move_emails</code>, <code>trash_emails</code> and <code>mark_emails</code>, and saves drafts for you to review and send with <code>create_draft</code>. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
+  Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, files them with <code>archive_emails</code>, <code>move_emails</code> and <code>trash_emails</code>, marks them with <code>mark_emails</code>, and saves drafts for you to review and send with <code>create_draft</code>. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
 </p>
 
 <p align="center">
@@ -167,8 +167,8 @@ Sets or clears read, to-do and starred on one or more messages. Read is the `\Se
 
 - `ids` (string array, required): 1–50 message ids from `search_emails` or `get_thread`
 - `read` (boolean, optional): `true` marks read, `false` unread
-- `todo` (boolean, optional): `true` flags as a to-do, `false` clears it
 - `starred` (boolean, optional): `true` stars, `false` removes the star
+- `todo` (boolean, optional): `true` flags as a to-do, `false` clears it
 
 **Example:**
 

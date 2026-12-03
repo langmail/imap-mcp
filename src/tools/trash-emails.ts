@@ -57,7 +57,7 @@ export const TRASH_EMAILS_DESCRIPTION =
   "folder use move_emails. Trashed messages stay recoverable in the mail client until Trash " +
   "is emptied; there is no permanent delete of mail. Re-running it on the same ids is harmless. " +
   "Takes message ids from search_emails or get_thread; on servers without a stable message id " +
-  "(OBJECTID or Gmail) a trashed message gets a new id. Reports how many messages were trashed " +
+  "(OBJECTID or Gmail) a trashed message gets a new id. On a server with neither MOVE nor UIDPLUS, a folder holding other deleted messages is left alone and its ids are listed. Reports how many messages were trashed " +
   "and lists any id that could not be trashed, with the reason."
 
 export function registerTrashEmails(
