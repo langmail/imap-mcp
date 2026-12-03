@@ -1,3 +1,10 @@
+# [1.2.0](https://github.com/langmail/imap-mcp/compare/v1.1.0...v1.2.0) (2026-12-03)
+
+
+### Features
+
+* search and read mail in any IMAP folder with search_emails and get_email ([#66](https://github.com/langmail/imap-mcp/issues/66)) ([8b5c985](https://github.com/langmail/imap-mcp/commit/8b5c98544cdfe46d3185ee395190268d93ff861a)), closes [#54](https://github.com/langmail/imap-mcp/issues/54)
+
 # [1.1.0](https://github.com/langmail/imap-mcp/compare/v1.0.1...v1.1.0) (2026-12-03)
 
 
