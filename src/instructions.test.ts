@@ -6,6 +6,7 @@ import { ACCESS_LEVELS, TOOL_ACCESS } from "./access.js"
 import { buildInstructions } from "./instructions.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
+import { registerGetThread } from "./tools/get-thread.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
 
 function registeredTools(): string[] {
@@ -18,6 +19,7 @@ function registeredTools(): string[] {
   registerCreateDraft(createClient, server)
   registerSearchEmails(createClient, server)
   registerGetEmail(createClient, server)
+  registerGetThread(createClient, server)
   return names
 }
 

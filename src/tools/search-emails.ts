@@ -8,23 +8,18 @@ import { z } from "zod/v4"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 
 import {
-  attachmentsOf,
   errorResult,
   folderLabel,
-  formatAddresses,
-  formatAttachmentLine,
-  formatDate,
-  messageFlags,
+  type Hit,
   messageId,
-  messageTags,
   READ_ONLY,
+  renderHits,
   resolveMailbox,
   searchUids,
   uidRanges,
   examine,
   SAFETY_LINE,
   selectableFolders,
-  sortFolderLabels,
   textResult,
   TODO_KEYWORD,
   type ToolResult,
@@ -35,8 +30,6 @@ import {
 const MAX_LIMIT = 100
 // Only the first terms of a long query are searched.
 const MAX_QUERY_TERMS = 10
-// Attachments listed per hit; get_email lists them all.
-const LIST_ATTACHMENT_LIMIT = 5
 
 const QUERY_DESCRIPTION =
   'Free-text search over subject, body, and addresses (IMAP SEARCH TEXT: every header counts, and most servers match a term anywhere inside a word, so "art" finds "party"). Terms are OR\'d — a message matches if it contains ANY term. Messages containing every term come first, then the rest ranked by how many terms they contain, across all pages (each hit shows matched: X/N terms). Wrap a phrase in double quotes to match only messages holding those words next to each other, in that order. Narrow with from/after/before/read/starred/todo, not by adding terms; only the first 10 terms are used.'
@@ -212,18 +205,6 @@ const OTHER_SEARCH_MESSAGE =
 
 // --- searching ------------------------------------------------------------------
 
-/** One message matching the search, merged across the folders it is in. */
-interface Hit {
-  id: string
-  date: number
-  /** How many query terms it holds; 0 without a query. */
-  rank: number
-  folders: Set<string>
-  /** Where to fetch it from: the first folder it was found in. */
-  path: string
-  uid: number
-}
-
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
@@ -351,64 +332,6 @@ function nextCursor(
   }
 }
 
-/** Fetches the page's details folder by folder and renders each hit. */
-async function renderPage(
-  client: ImapFlow,
-  page: Hit[],
-  termCount: number,
-): Promise<string[]> {
-  const byPath = new Map<string, Hit[]>()
-  for (const hit of page) {
-    byPath.set(hit.path, [...(byPath.get(hit.path) ?? []), hit])
-  }
-  const lines = new Map<string, string>()
-  for (const [path, hits] of byPath) {
-    await client.mailboxOpen(path, { readOnly: true })
-    const byUid = new Map(hits.map((h) => [h.uid, h]))
-    for await (const msg of client.fetch(
-      uidRanges([...byUid.keys()]),
-      { uid: true, envelope: true, flags: true, bodyStructure: true },
-      { uid: true },
-    )) {
-      const hit = byUid.get(msg.uid)
-      if (!hit) continue
-      const out = [
-        `${msg.envelope?.subject || "(no subject)"}`,
-        `   id: ${hit.id}`,
-        `   from: ${formatAddresses(msg.envelope?.from) || "(unknown sender)"}`,
-        `   date: ${formatDate(hit.date)}`,
-        `   folders: ${sortFolderLabels(hit.folders).join(", ")}`,
-      ]
-      const tags = messageTags(msg.flags)
-      if (tags.length > 0) out.push(`   tags: ${tags.join(", ")}`)
-      const flags = messageFlags(msg.flags)
-      if (flags.length > 0) out.push(`   flags: ${flags.join(", ")}`)
-      const attachments = attachmentsOf(msg.bodyStructure).filter(
-        (a) => !a.inline,
-      )
-      if (attachments.length > 0) {
-        out.push(
-          "   attachments:",
-          ...attachments
-            .slice(0, LIST_ATTACHMENT_LIMIT)
-            .map((a, i) => `   ${formatAttachmentLine(i + 1, a)}`),
-        )
-        if (attachments.length > LIST_ATTACHMENT_LIMIT) {
-          out.push(
-            `   … +${attachments.length - LIST_ATTACHMENT_LIMIT} more (see get_email)`,
-          )
-        }
-      }
-      if (termCount > 1) out.push(`   matched: ${hit.rank}/${termCount} terms`)
-      lines.set(hit.id, out.join("\n"))
-    }
-  }
-  return page.flatMap((h, i) => {
-    const line = lines.get(h.id)
-    return line ? [`${i + 1}. ${line}`] : []
-  })
-}
-
 function matchHeader(opts: {
   continued: boolean
   cursor: string | undefined
@@ -468,7 +391,7 @@ export async function searchEmails(
       )
     }
     const page = remaining.slice(0, args.limit)
-    const lines = await renderPage(client, page, terms.length)
+    const lines = await renderHits(client, page, { termCount: terms.length })
     const next =
       remaining.length > page.length
         ? encodeCursor(nextCursor(search, page, cursor))

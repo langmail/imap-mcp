@@ -13,7 +13,7 @@ const INTRO =
   "These tools reach the user’s own mailbox on their IMAP server. Every tool acts on that one account."
 
 const MAIL =
-  "- Mail: search_emails finds messages (read: false finds everything not read yet, in every folder; todo: true finds the to-do list; each hit names its folders). A hit in Junk is mail the server filtered as spam. Read one with get_email. Transactional mail is titled after what it is about (a ticket after its route, an invoice after its vendor), so search for those words with a date window."
+  "- Mail: search_emails finds messages (read: false finds everything not read yet, in every folder; todo: true finds the to-do list; each hit names its folders). A hit in Junk is mail the server filtered as spam. Read one with get_email or a whole conversation with get_thread. Transactional mail is titled after what it is about (a ticket after its route, an invoice after its vendor), so search for those words with a date window."
 
 const WRITING = [
   "Writing mail:",

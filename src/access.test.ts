@@ -65,9 +65,10 @@ describe("restrictToAccess", () => {
     expect(TOOL_ACCESS.create_draft).toBe("no-send")
   })
 
-  it("files search_emails and get_email under read-only", () => {
+  it("files search_emails, get_email and get_thread under read-only", () => {
     expect(TOOL_ACCESS.search_emails).toBe("read-only")
     expect(TOOL_ACCESS.get_email).toBe("read-only")
+    expect(TOOL_ACCESS.get_thread).toBe("read-only")
   })
 
   it.each(["no-send", "everything"] as const)(

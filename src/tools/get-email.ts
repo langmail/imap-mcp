@@ -2,7 +2,7 @@
 // search_emails returns. Shaped like langmail-mcp's get_email; the
 // differences are in the description.
 
-import type { FetchMessageObject, ImapFlow, ListResponse } from "imapflow"
+import type { FetchMessageObject, ImapFlow } from "imapflow"
 // A default import: langmail is a CommonJS (napi) module, and Node does not
 // find its named exports from ESM.
 import langmail from "langmail"
@@ -12,19 +12,14 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import {
   attachmentsOf,
   decodeMessageId,
-  examine,
-  searchUids,
   errorResult,
-  folderLabel,
   formatAddresses,
   formatAttachmentLine,
   formatDate,
+  locateMessage,
   messageTags,
-  type MessageRef,
   READ_ONLY,
   SAFETY_LINE,
-  selectableFolders,
-  sortFolderLabels,
   textResult,
   type ToolResult,
   withClient,
@@ -40,52 +35,13 @@ export const getEmailShape = {
   id: z
     .string()
     .min(1)
-    .describe("The message id, as returned by search_emails."),
+    .describe("The message id, as returned by search_emails or get_thread."),
 }
 
 const notFound = (id: string): ToolResult =>
   errorResult(
     `Email not found: ${id}. It may have been deleted, or moved on a server without a stable message id. Find it again with search_emails.`,
   )
-
-/** Where the message is: the folder to fetch it from and every folder it is in. */
-interface Located {
-  path: string
-  uid: number
-  folders: string[]
-}
-
-async function locate(
-  client: ImapFlow,
-  ref: MessageRef,
-): Promise<Located | undefined> {
-  const folders = await selectableFolders(client)
-  if (ref.kind === "uid") {
-    const folder = folders.find((f) => f.path === ref.path)
-    if (!folder) return undefined
-    const opened = await client.mailboxOpen(ref.path, { readOnly: true })
-    if (opened.uidValidity.toString() !== ref.uidValidity) return undefined
-    return { path: ref.path, uid: ref.uid, folders: [folderLabel(folder)] }
-  }
-  // A stable id: every folder holding it, since one message can be in
-  // several (Gmail labels).
-  let first: { folder: ListResponse; uid: number } | undefined
-  const labels: string[] = []
-  for (const folder of folders) {
-    const opened = await examine(client, folder.path)
-    if (!opened || opened.exists === 0) continue
-    const uids = await searchUids(client, { emailId: ref.emailId }, folder.path)
-    if (uids.length === 0) continue
-    first ??= { folder, uid: uids[0] }
-    labels.push(folderLabel(folder))
-  }
-  if (!first) return undefined
-  return {
-    path: first.folder.path,
-    uid: first.uid,
-    folders: sortFolderLabels(labels),
-  }
-}
 
 /** The whole message through langmail, or null when that path is unavailable. */
 function cleanedBody(source: Buffer | undefined): string | null {
@@ -143,11 +99,11 @@ export async function getEmail(
   const ref = decodeMessageId(id)
   if (!ref) {
     return errorResult(
-      `Not a message id: ${id}. Pass an id exactly as search_emails printed it.`,
+      `Not a message id: ${id}. Pass an id exactly as search_emails or get_thread printed it.`,
     )
   }
   return withClient(createClient, async (client) => {
-    const located = await locate(client, ref)
+    const located = await locateMessage(client, ref)
     if (!located) return notFound(id)
     await client.mailboxOpen(located.path, { readOnly: true })
     const msg = await client.fetchOne(
@@ -204,7 +160,7 @@ export const GET_EMAIL_DESCRIPTION =
   "Fetch a single message's recipients, folders and body by id. The body is " +
   "rendered as readable text/markdown regardless of how the sender " +
   "formatted it (HTML newsletters and invoices come back as clean " +
-  "markdown, not raw HTML); a message over 10 MB shows only its plain-text part, if it has one. Use the id returned by search_emails; on servers without a stable " +
+  "markdown, not raw HTML); a message over 10 MB shows only its plain-text part, if it has one. Use the id returned by search_emails or get_thread; on servers without a stable " +
   "message id (OBJECTID or Gmail) the id changes when the message moves to another folder, so " +
   "search again if it is not found. Attachments are listed after the body with filename, media type " +
   'and size; parts marked "inline" are images referenced by the HTML body (logos, ' +
