@@ -448,6 +448,11 @@ export async function searchEmails(
     if (args.mailbox) {
       const resolved = resolveMailbox(folders, args.mailbox)
       if ("content" in resolved) return resolved
+      if (!(await examine(client, resolved.path))) {
+        return errorResult(
+          `Mailbox ${args.mailbox} (${resolved.path}) could not be opened, so nothing was searched. Search without mailbox to cover every folder the account can open.`,
+        )
+      }
       folders = [resolved]
     }
 

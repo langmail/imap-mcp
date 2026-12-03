@@ -2,7 +2,8 @@ import { describe, expect, test, vi } from "vitest"
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { ImapFlow } from "imapflow"
 
-import { INSTRUCTIONS } from "./instructions.js"
+import { ACCESS_LEVELS, TOOL_ACCESS } from "./access.js"
+import { buildInstructions } from "./instructions.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
@@ -20,14 +21,20 @@ function registeredTools(): string[] {
   return names
 }
 
-describe("server instructions", () => {
+describe.each(ACCESS_LEVELS)("server instructions at %s", (level) => {
+  const instructions = buildInstructions(level)
+
   test("fit in what Claude Code shows", () => {
-    expect(INSTRUCTIONS.length).toBeLessThan(4096)
+    expect(instructions.length).toBeLessThan(4096)
   })
 
-  test("name only registered tools, and every registered tool", () => {
-    const tools = registeredTools()
-    const named = new Set(INSTRUCTIONS.match(/\b[a-z]+_[a-z_]+\b/g))
-    expect([...named].sort()).toEqual([...tools].sort())
+  test("name exactly the tools the level offers", () => {
+    const offered = registeredTools().filter(
+      (tool) =>
+        ACCESS_LEVELS.indexOf(TOOL_ACCESS[tool]) <=
+        ACCESS_LEVELS.indexOf(level),
+    )
+    const named = new Set(instructions.match(/\b[a-z]+_[a-z_]+\b/g))
+    expect([...named].sort()).toEqual(offered.sort())
   })
 })

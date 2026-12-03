@@ -304,6 +304,23 @@ describe("search_emails", () => {
     expect(out).toContain("folders: Inbox\n")
   })
 
+  test("a mailbox the account cannot open is an error, not an empty result", async () => {
+    const fake = fakeClient(gmail())
+    const open = fake.client.mailboxOpen.getMockImplementation()!
+    fake.client.mailboxOpen.mockImplementation(async (path, opts) => {
+      if (path === "Work") throw new Error("NO [NOPERM]")
+      return open(path, opts)
+    })
+    const result = await searchEmails(fake.createClient, {
+      limit: 20,
+      mailbox: "Work",
+    })
+    expect(result.isError).toBe(true)
+    expect(result.content[0].text).toContain(
+      "Mailbox Work (Work) could not be opened, so nothing was searched.",
+    )
+  })
+
   test("lists a forwarded message as one attachment", async () => {
     const folders: FakeFolder[] = [
       {

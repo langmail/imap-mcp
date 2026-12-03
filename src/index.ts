@@ -6,18 +6,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 
 import { parseAccess, restrictToAccess } from "./access.js"
-import { INSTRUCTIONS } from "./instructions.js"
+import { buildInstructions } from "./instructions.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
-
-const server = new McpServer(
-  {
-    name: "imap-mcp",
-    version: "0.1.0",
-  },
-  { instructions: INSTRUCTIONS },
-)
 
 export async function main() {
   const access = parseAccess(process.argv.slice(2), process.env)
@@ -25,6 +17,13 @@ export async function main() {
     console.error(access.message)
     process.exit(2)
   }
+  const server = new McpServer(
+    {
+      name: "imap-mcp",
+      version: "0.1.0",
+    },
+    { instructions: buildInstructions(access.level) },
+  )
   restrictToAccess(server, access.level)
 
   const imapConfig = {
