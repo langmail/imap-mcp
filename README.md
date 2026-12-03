@@ -60,13 +60,33 @@
 ## Usage
 
 1. Compile TypeScript to JavaScript:
+
 ```bash
 npx tsc
 ```
 
 2. Run the MCP server:
+
 ```bash
 node dist/index.js
+```
+
+## Access levels
+
+`--access` or `MCP_ACCESS` sets what the agent may do through imap-mcp. The flag wins when both are set; changing the level needs a restart of the server.
+
+| Level                  | The agent may                                                   | Tools                                        |
+| ---------------------- | --------------------------------------------------------------- | -------------------------------------------- |
+| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`                 |
+| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `create_draft` |
+| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `create_draft` |
+
+A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. An unknown value stops the server at start with exit code 2. The level is logged on stderr at start.
+
+For example, to start the server read-only:
+
+```json
+"args": ["imap-mcp", "--access", "read-only"]
 ```
 
 ## Available Tools
@@ -75,9 +95,12 @@ The server also sends instructions that tell the agent where to start.
 
 ### `search_emails`
 
+Access level: `read-only`.
+
 Finds messages in every folder, or in one, and lists them a page at a time with id, subject, sender, date, folders, tags, unread and starred flags, and attachments. Searching never marks anything read.
 
 **Parameters** (at least one filter is required):
+
 - `query` (string, optional): Free text over subject, body and addresses. Messages holding any term match; those holding every term come first, then the rest by how many terms they hold. A phrase in double quotes matches as written.
 - `after` / `before` (UTC ISO-8601 timestamp, optional): Only messages received on/after, or strictly before, this time
 - `from` (string, optional): Substring of the sender's name or address
@@ -89,6 +112,7 @@ Finds messages in every folder, or in one, and lists them a page at a time with 
 - `cursor` (string, optional): The cursor a previous result printed, for the next page of the same search
 
 **Example:**
+
 ```json
 {
   "read": false
@@ -99,12 +123,16 @@ Message ids are the server's stable id where it has one (OBJECTID, RFC 8474, or 
 
 ### `get_email`
 
+Access level: `read-only`.
+
 Returns one message by the id `search_emails` gave: subject, sender, recipients, date, folders, tags, the body as readable text or Markdown (converted with [`langmail`](https://www.npmjs.com/package/langmail), also for HTML-only mail; a message over 10 MB shows only its plain-text part), and the attachments' names, types and sizes. Reading a message does not mark it read.
 
 **Parameters:**
+
 - `id` (string, required): The message id from `search_emails`
 
 **Example:**
+
 ```json
 {
   "id": "e.1784212345678901234"
@@ -113,15 +141,19 @@ Returns one message by the id `search_emails` gave: subject, sender, recipients,
 
 ### `create_draft`
 
+Access level: `no-send`.
+
 Creates a draft email message and saves it to the IMAP server's drafts folder.
 
 **Parameters:**
+
 - `to` (string, required): The recipient's email address
 - `subject` (string, required): The email subject line
 - `body` (string, required): The email body content
 - `from` (string, optional): The sender's email address (defaults to IMAP_USERNAME)
 
 **Example:**
+
 ```json
 {
   "to": "recipient@example.com",

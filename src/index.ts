@@ -5,6 +5,7 @@ import { ImapFlow } from "imapflow"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 
+import { parseAccess, restrictToAccess } from "./access.js"
 import { INSTRUCTIONS } from "./instructions.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
@@ -19,6 +20,13 @@ const server = new McpServer(
 )
 
 export async function main() {
+  const access = parseAccess(process.argv.slice(2), process.env)
+  if (!access.ok) {
+    console.error(access.message)
+    process.exit(2)
+  }
+  restrictToAccess(server, access.level)
+
   const imapConfig = {
     host: process.env.IMAP_HOST || "",
     port: parseInt(process.env.IMAP_PORT || "993"),
@@ -42,6 +50,8 @@ export async function main() {
   // Start receiving messages on stdin and sending messages on stdout
   const transport = new StdioServerTransport()
   await server.connect(transport)
+  // stdout is the MCP transport, so the log goes to stderr.
+  console.error(`imap-mcp started with access level ${access.level}`)
 }
 
 // Only run main if this file is executed directly (not imported)
