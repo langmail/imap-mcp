@@ -9,6 +9,7 @@ import { parseAccess, restrictToAccess } from "./access.js"
 import { buildInstructions } from "./instructions.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
+import { registerGetThread } from "./tools/get-thread.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
 
 export async function main() {
@@ -45,6 +46,7 @@ export async function main() {
   registerCreateDraft(createClient, server)
   registerSearchEmails(createClient, server)
   registerGetEmail(createClient, server)
+  registerGetThread(createClient, server)
 
   // Start receiving messages on stdin and sending messages on stdout
   const transport = new StdioServerTransport()

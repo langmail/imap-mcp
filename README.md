@@ -11,7 +11,7 @@
 
 <p align="center">
   <b>An MCP server that lets your AI agent search, read and draft email in any IMAP mailbox.</b><br>
-  Your agent finds and reads mail in every folder with <code>search_emails</code> and <code>get_email</code>, and saves drafts for you to review and send with <code>create_draft</code>. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
+  Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, and saves drafts for you to review and send with <code>create_draft</code>. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
 </p>
 
 <p align="center">
@@ -75,11 +75,11 @@ node dist/index.js
 
 `--access` or `MCP_ACCESS` sets what the agent may do through imap-mcp. The flag wins when both are set; changing the level needs a restart of the server.
 
-| Level                  | The agent may                                                   | Tools                                        |
-| ---------------------- | --------------------------------------------------------------- | -------------------------------------------- |
-| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`                 |
-| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `create_draft` |
-| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `create_draft` |
+| Level                  | The agent may                                                   | Tools                                                      |
+| ---------------------- | --------------------------------------------------------------- | ---------------------------------------------------------- |
+| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`                 |
+| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `create_draft` |
+| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `create_draft` |
 
 A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. An unknown value stops the server at start with exit code 2. The level is logged on stderr at start.
 
@@ -125,11 +125,29 @@ Message ids are the server's stable id where it has one (OBJECTID, RFC 8474, or 
 
 Access level: `read-only`.
 
-Returns one message by the id `search_emails` gave: subject, sender, recipients, date, folders, tags, the body as readable text or Markdown (converted with [`langmail`](https://www.npmjs.com/package/langmail), also for HTML-only mail; a message over 10 MB shows only its plain-text part), and the attachments' names, types and sizes. Reading a message does not mark it read.
+Returns one message by the id `search_emails` or `get_thread` gave: subject, sender, recipients, date, folders, tags, the body as readable text or Markdown (converted with [`langmail`](https://www.npmjs.com/package/langmail), also for HTML-only mail; a message over 10 MB shows only its plain-text part), and the attachments' names, types and sizes. Reading a message does not mark it read.
 
 **Parameters:**
 
-- `id` (string, required): The message id from `search_emails`
+- `id` (string, required): The message id from `search_emails` or `get_thread`
+
+**Example:**
+
+```json
+{
+  "id": "e.1784212345678901234"
+}
+```
+
+### `get_thread`
+
+Access level: `read-only`.
+
+Lists every message of a message's conversation, oldest first, in every folder, so the user's own replies in Sent are included. Each message comes with the same details as a `search_emails` hit, and the one asked about is marked `← requested`. The thread is the server's thread id where it has one (OBJECTID's `THREADID`, RFC 8474, or Gmail's `X-GM-THRID`); otherwise it is every message linked by the `Message-ID`, `In-Reply-To` and `References` headers. Listing a thread does not mark anything read.
+
+**Parameters:**
+
+- `id` (string, required): A message id from `search_emails`
 
 **Example:**
 
