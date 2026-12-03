@@ -1,3 +1,10 @@
+# [1.1.0](https://github.com/langmail/imap-mcp/compare/v1.0.1...v1.1.0) (2026-12-03)
+
+
+### Features
+
+* **access:** let users limit the agent with access levels ([#63](https://github.com/langmail/imap-mcp/issues/63)) ([9f9929f](https://github.com/langmail/imap-mcp/commit/9f9929f27c8e9af4f8c6e5cc95fa112426d31836)), closes [#60](https://github.com/langmail/imap-mcp/issues/60)
+
 ## [1.0.1](https://github.com/langmail/imap-mcp/compare/v1.0.0...v1.0.1) (2026-12-02)
 
 
