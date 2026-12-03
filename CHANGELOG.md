@@ -1,3 +1,10 @@
+# [1.3.0](https://github.com/langmail/imap-mcp/compare/v1.2.0...v1.3.0) (2026-12-03)
+
+
+### Features
+
+* read a whole conversation with get_thread ([#68](https://github.com/langmail/imap-mcp/issues/68)) ([e60d006](https://github.com/langmail/imap-mcp/commit/e60d0069692a82c75f0e7dc3d5d784d042e7110b)), closes [#55](https://github.com/langmail/imap-mcp/issues/55)
+
 # [1.2.0](https://github.com/langmail/imap-mcp/compare/v1.1.0...v1.2.0) (2026-12-03)
 
 
