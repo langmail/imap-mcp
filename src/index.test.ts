@@ -11,12 +11,21 @@ vi.mock("imapflow")
 vi.mock("./tools/create-draft.js", () => ({
   registerCreateDraft: vi.fn(),
 }))
+vi.mock("./tools/search-emails.js", () => ({
+  registerSearchEmails: vi.fn(),
+}))
+vi.mock("./tools/get-email.js", () => ({
+  registerGetEmail: vi.fn(),
+}))
 vi.mock("./access.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./access.js")>()),
   restrictToAccess: vi.fn(),
 }))
 
 import { registerCreateDraft } from "./tools/create-draft.js"
+import { registerSearchEmails } from "./tools/search-emails.js"
+import { registerGetEmail } from "./tools/get-email.js"
+import { buildInstructions } from "./instructions.js"
 
 describe("main", () => {
   const argv = process.argv
@@ -68,13 +77,17 @@ describe("main", () => {
     await main()
 
     // Verify MCP server was created with correct config
-    expect(McpServer).toHaveBeenCalledWith({
-      name: "imap-mcp",
-      version: "0.1.0",
-    })
+    expect(McpServer).toHaveBeenCalledWith(
+      { name: "imap-mcp", version: "0.1.0" },
+      { instructions: buildInstructions("everything") },
+    )
+
+    // Every tool is registered with the same client factory
+    const createClient = vi.mocked(registerCreateDraft).mock.calls[0][0]
+    expect(vi.mocked(registerSearchEmails).mock.calls[0][0]).toBe(createClient)
+    expect(vi.mocked(registerGetEmail).mock.calls[0][0]).toBe(createClient)
 
     // Verify each tool call gets an IMAP client built from the environment
-    const createClient = vi.mocked(registerCreateDraft).mock.calls[0][0]
     createClient()
     expect(ImapFlow).toHaveBeenCalledWith({
       host: "imap.example.com",
@@ -116,6 +129,9 @@ describe("main", () => {
       expect.anything(),
       "read-only",
     )
+    expect(McpServer).toHaveBeenCalledWith(expect.anything(), {
+      instructions: buildInstructions("read-only"),
+    })
   })
 
   it("stops with exit code 2 on an unknown level", async () => {

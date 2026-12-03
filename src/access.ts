@@ -35,6 +35,8 @@ const DEFAULT_ACCESS: AccessLevel = "everything"
 // every test that builds the server fails until it gets one.
 export const TOOL_ACCESS: Record<string, AccessLevel> = {
   create_draft: "no-send",
+  get_email: "read-only",
+  search_emails: "read-only",
 }
 
 const NAMES: Record<AccessLevel, string> = {
