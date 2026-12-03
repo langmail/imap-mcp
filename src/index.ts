@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import "dotenv/config"
-import Imap from "imap"
+import { ImapFlow } from "imapflow"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 
@@ -22,17 +22,21 @@ export async function main() {
   restrictToAccess(server, access.level)
 
   const imapConfig = {
-    user: process.env.IMAP_USERNAME || "",
-    password: process.env.IMAP_PASSWORD || "",
     host: process.env.IMAP_HOST || "",
     port: parseInt(process.env.IMAP_PORT || "993"),
-    tls: process.env.IMAP_USE_SSL === "true",
-    tlsOptions: { rejectUnauthorized: false },
+    secure: process.env.IMAP_USE_SSL === "true",
+    auth: {
+      user: process.env.IMAP_USERNAME || "",
+      pass: process.env.IMAP_PASSWORD || "",
+    },
+    tls: { rejectUnauthorized: false },
+    // Like the imap package, never upgrade a non-SSL connection with STARTTLS.
+    doSTARTTLS: false,
+    // imapflow logs to stdout by default, which carries the MCP protocol.
+    logger: false as const,
   }
 
-  const client = new Imap(imapConfig)
-
-  registerCreateDraft(client, server)
+  registerCreateDraft(() => new ImapFlow(imapConfig), server)
 
   // Start receiving messages on stdin and sending messages on stdout
   const transport = new StdioServerTransport()

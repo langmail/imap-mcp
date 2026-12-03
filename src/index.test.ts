@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
-import Imap from "imap"
+import { ImapFlow } from "imapflow"
 import { restrictToAccess } from "./access.js"
 
 // Mock the dependencies
 vi.mock("@modelcontextprotocol/sdk/server/mcp.js")
 vi.mock("@modelcontextprotocol/sdk/server/stdio.js")
-vi.mock("imap")
+vi.mock("imapflow")
 vi.mock("./tools/create-draft.js", () => ({
   registerCreateDraft: vi.fn(),
 }))
@@ -15,6 +15,8 @@ vi.mock("./access.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./access.js")>()),
   restrictToAccess: vi.fn(),
 }))
+
+import { registerCreateDraft } from "./tools/create-draft.js"
 
 describe("main", () => {
   const argv = process.argv
@@ -45,7 +47,6 @@ describe("main", () => {
     vi.mocked(StdioServerTransport).mockImplementation(
       () => ({}) as unknown as StdioServerTransport,
     )
-    vi.mocked(Imap).mockImplementation(() => ({}) as unknown as Imap)
     return server
   }
 
@@ -54,7 +55,6 @@ describe("main", () => {
       connect: vi.fn().mockResolvedValue(undefined),
     }
     const mockTransport = {}
-    const mockImap = {}
 
     vi.mocked(McpServer).mockImplementation(
       () => mockServer as unknown as McpServer,
@@ -62,7 +62,6 @@ describe("main", () => {
     vi.mocked(StdioServerTransport).mockImplementation(
       () => mockTransport as unknown as StdioServerTransport,
     )
-    vi.mocked(Imap).mockImplementation(() => mockImap as unknown as Imap)
 
     // Import and run main function
     const { main } = await import("./index.js")
@@ -74,14 +73,17 @@ describe("main", () => {
       version: "0.1.0",
     })
 
-    // Verify IMAP client was created with correct config
-    expect(Imap).toHaveBeenCalledWith({
-      user: "test@example.com",
-      password: "testpass",
+    // Verify each tool call gets an IMAP client built from the environment
+    const createClient = vi.mocked(registerCreateDraft).mock.calls[0][0]
+    createClient()
+    expect(ImapFlow).toHaveBeenCalledWith({
       host: "imap.example.com",
       port: 993,
-      tls: true,
-      tlsOptions: { rejectUnauthorized: false },
+      secure: true,
+      auth: { user: "test@example.com", pass: "testpass" },
+      tls: { rejectUnauthorized: false },
+      doSTARTTLS: false,
+      logger: false,
     })
 
     // Verify transport was created and server connected
