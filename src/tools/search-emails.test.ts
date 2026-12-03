@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest"
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 
 import { fakeClient, type FakeFolder } from "./fake-imap.js"
-import { encodeMessageId, READ_ONLY } from "./imap.js"
+import { encodeMessageId, READ_ONLY, uidRanges } from "./imap.js"
 import {
   queryTerms,
   registerSearchEmails,
@@ -137,7 +137,7 @@ describe("search_emails", () => {
 
     expect(out).toMatch(/^2 of 2 message\(s\) matched:/)
     expect(out).toContain(
-      `1. Invoice November\n   id: ${encodeMessageId({ kind: "stable", emailId: "m1" })}\n   from: billing@example.com\n   date: 2026-11-01T09:00:00.000Z\n   folders: Inbox, Work\n   tags: todo\n   flags: unread`,
+      `1. Invoice November\n   id: ${encodeMessageId({ kind: "stable", emailId: "m1" })}\n   from: billing@example.com\n   date: 2026-11-01T09:00:00Z\n   folders: Inbox, Work\n   tags: todo\n   flags: unread`,
     )
     expect(out).toContain("2. Old invoice")
     expect(out).not.toContain("Lunch")
@@ -246,6 +246,100 @@ describe("search_emails", () => {
     expect(out).toContain(
       encodeMessageId({ kind: "uid", path: "Work", uidValidity: "1", uid: 3 }),
     )
+  })
+
+  test("pages through hits received in the same second without skipping or repeating", async () => {
+    const folders: FakeFolder[] = [
+      {
+        path: "INBOX",
+        messages: [1, 2, 3].map((uid) => ({
+          uid,
+          date: "2026-11-01T09:00:00Z",
+          subject: `Same second ${uid}`,
+          from: "a@example.com",
+        })),
+      },
+    ]
+    const seen: string[] = []
+    let cursor: string | undefined
+    do {
+      const out = await text(
+        search(folders, { from: "a", limit: 1, cursor }).result,
+      )
+      seen.push(...(out.match(/Same second \d/g) ?? []))
+      cursor = out.match(/cursor: "([^"]+)"/)?.[1]
+    } while (cursor)
+    expect(seen.sort()).toEqual([
+      "Same second 1",
+      "Same second 2",
+      "Same second 3",
+    ])
+  })
+
+  test("fetches hits with UID ranges, not one UID after another", async () => {
+    const { client, result } = search(gmail(), { mailbox: "Work" })
+    await result
+    expect(client.fetch.mock.calls[0][0]).toBe("3:4")
+    expect(uidRanges([7, 1, 2, 3, 9, 10])).toBe("1:3,7,9:10")
+  })
+
+  test("a refused SEARCH is an error, not an empty result", async () => {
+    const fake = fakeClient(gmail())
+    fake.client.search.mockResolvedValueOnce(false as never)
+    await expect(
+      searchEmails(fake.createClient, { limit: 20, read: false }),
+    ).rejects.toThrow("The server refused the search in INBOX.")
+  })
+
+  test("skips a folder the account cannot open", async () => {
+    const fake = fakeClient(gmail())
+    const open = fake.client.mailboxOpen.getMockImplementation()!
+    fake.client.mailboxOpen.mockImplementation(async (path, opts) => {
+      if (path === "Work") throw new Error("NO [NOPERM]")
+      return open(path, opts)
+    })
+    const out = await text(
+      searchEmails(fake.createClient, { limit: 20, todo: true }),
+    )
+    expect(out).toContain("folders: Inbox\n")
+  })
+
+  test("lists a forwarded message as one attachment", async () => {
+    const folders: FakeFolder[] = [
+      {
+        path: "INBOX",
+        messages: [
+          {
+            uid: 1,
+            date: "2026-11-01T09:00:00Z",
+            subject: "Fwd: report",
+            from: "a@example.com",
+            bodyStructure: {
+              type: "multipart/mixed",
+              childNodes: [
+                { type: "text/plain", part: "1" },
+                {
+                  type: "message/rfc822",
+                  part: "2",
+                  size: 3000,
+                  childNodes: [
+                    {
+                      type: "application/pdf",
+                      part: "2.1",
+                      disposition: "attachment",
+                      dispositionParameters: { filename: "inner.pdf" },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ]
+    const out = await text(search(folders, { from: "a" }).result)
+    expect(out).toContain("1. (unnamed) — message/rfc822, 2.9 KB")
+    expect(out).not.toContain("inner.pdf")
   })
 
   test("splits a query into words and quoted phrases", () => {

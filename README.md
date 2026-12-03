@@ -99,7 +99,7 @@ Message ids are the server's stable id where it has one (OBJECTID, RFC 8474, or 
 
 ### `get_email`
 
-Returns one message by the id `search_emails` gave: subject, sender, recipients, date, folders, tags, the body as readable text or Markdown (converted with [`langmail`](https://www.npmjs.com/package/langmail), also for HTML-only mail), and the attachments' names, types and sizes. Reading a message does not mark it read.
+Returns one message by the id `search_emails` gave: subject, sender, recipients, date, folders, tags, the body as readable text or Markdown (converted with [`langmail`](https://www.npmjs.com/package/langmail), also for HTML-only mail; a message over 10 MB shows only its plain-text part), and the attachments' names, types and sizes. Reading a message does not mark it read.
 
 **Parameters:**
 - `id` (string, required): The message id from `search_emails`

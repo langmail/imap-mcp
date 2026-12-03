@@ -68,6 +68,7 @@ const folders = (): FakeFolder[] => [
         subject: "Big one",
         from: "friend@example.org",
         text: "Plain text body",
+        source: SOURCE,
         size: 20_000_000,
         bodyStructure: {
           type: "multipart/mixed",
@@ -100,7 +101,7 @@ describe("get_email", () => {
     const out = result.content[0].text
 
     expect(out).toMatch(
-      /^Subject: Invoice November\nFrom: billing@example.com\nTo: jane@example.com\nDate: 2026-11-01T09:00:00.000Z\nFolders: Inbox, Work\nTags: todo\n\n/,
+      /^Subject: Invoice November\nFrom: billing@example.com\nTo: jane@example.com\nDate: 2026-11-01T09:00:00Z\nFolders: Inbox, Work\nTags: todo\n\n/,
     )
     expect(out).toContain("42 EUR")
     expect(out).not.toContain("<html>")
@@ -114,16 +115,20 @@ describe("get_email", () => {
   })
 
   test("reads a message by folder and UID, falling back to its text part when too large", async () => {
-    const { createClient } = fakeClient(folders())
     const id = encodeMessageId({
       kind: "uid",
       path: "Old",
       uidValidity: "4",
       uid: 2,
     })
-    const out = (await getEmail(createClient, id)).content[0].text
+    const { client: c, createClient: make } = fakeClient(folders())
+    const out = (await getEmail(make, id)).content[0].text
     expect(out).toContain("Folders: Old")
     expect(out).toMatch(/\n\nPlain text body$/)
+    // Over 10 MB: the raw message is never fetched
+    expect(
+      c.fetchOne.mock.calls.some((call) => "source" in (call[1] ?? {})),
+    ).toBe(false)
   })
 
   test("a UID id from another UIDVALIDITY is not found", async () => {

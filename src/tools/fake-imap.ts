@@ -52,6 +52,14 @@ function matches(m: FakeMessage, q: SearchObject): boolean {
   return true
 }
 
+/** "1:3,7" as [1, 2, 3, 7]. */
+function parseRanges(range: string): number[] {
+  return range.split(",").flatMap((r) => {
+    const [a, b = a] = r.split(":").map(Number)
+    return Array.from({ length: b - a + 1 }, (_, i) => a + i)
+  })
+}
+
 export function fakeClient(folders: FakeFolder[]) {
   let open: FakeFolder | undefined
   const find = (uid: number) => open?.messages.find((m) => m.uid === uid)
@@ -105,13 +113,14 @@ export function fakeClient(folders: FakeFolder[]) {
     search: vi.fn(async (q: SearchObject) =>
       (open?.messages ?? []).filter((m) => matches(m, q)).map((m) => m.uid),
     ),
-    fetch: vi.fn(async function* (uids: number[]) {
-      for (const uid of uids) {
+    fetch: vi.fn(async function* (range: string) {
+      for (const uid of parseRanges(range)) {
         const m = find(uid)
         if (m) yield toFetched(m)
       }
     }),
-    fetchOne: vi.fn(async (uid: string) => {
+    fetchOne: vi.fn(async (uid: string, query?: object) => {
+      void query
       const m = find(Number(uid))
       return m ? toFetched(m) : false
     }),

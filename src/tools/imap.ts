@@ -7,6 +7,7 @@ import type {
   ListResponse,
   MessageAddressObject,
   MessageStructureObject,
+  SearchObject,
 } from "imapflow"
 
 /** Annotations of a tool that only reads the user's own mailbox. */
@@ -137,6 +138,51 @@ export function resolveMailbox(
   )
 }
 
+/**
+ * A UID set as IMAP ranges ("1:3,7"), so a FETCH for thousands of hits stays
+ * a short command line.
+ */
+export function uidRanges(uids: number[]): string {
+  const sorted = [...new Set(uids)].sort((a, b) => a - b)
+  const ranges: string[] = []
+  let start = sorted[0]
+  let prev = sorted[0]
+  for (const uid of [...sorted.slice(1), undefined]) {
+    if (uid === prev + 1) {
+      prev = uid
+      continue
+    }
+    ranges.push(start === prev ? `${start}` : `${start}:${prev}`)
+    if (uid !== undefined) start = prev = uid
+  }
+  return ranges.join(",")
+}
+
+/**
+ * Opens a folder read-only (EXAMINE), so nothing in it changes, \Seen
+ * included. Returns undefined for a folder the account cannot open, such as
+ * a shared folder without read rights, so one such folder doesn't fail a
+ * search over all of them.
+ */
+export async function examine(client: ImapFlow, path: string) {
+  try {
+    return await client.mailboxOpen(path, { readOnly: true })
+  } catch {
+    return undefined
+  }
+}
+
+/** UIDs matching `query` in the open folder; a refused SEARCH is an error. */
+export async function searchUids(
+  client: ImapFlow,
+  query: SearchObject,
+  path: string,
+): Promise<number[]> {
+  const uids = await client.search(query, { uid: true })
+  if (!uids) throw new Error(`The server refused the search in ${path}.`)
+  return uids
+}
+
 // --- message ids ------------------------------------------------------------
 
 /**
@@ -218,7 +264,7 @@ export const messageFlags = (flags?: Set<string>): string[] => [
 ]
 
 export const formatDate = (date?: Date | string | number): string =>
-  date ? new Date(date).toISOString() : ""
+  date ? new Date(date).toISOString().replace(".000Z", "Z") : ""
 
 export interface Attachment {
   name: string
@@ -230,11 +276,16 @@ export interface Attachment {
 /** The attachment parts of a message's BODYSTRUCTURE. */
 export function attachmentsOf(node?: MessageStructureObject): Attachment[] {
   if (!node) return []
-  if (node.childNodes?.length) return node.childNodes.flatMap(attachmentsOf)
+  // A forwarded message is one attachment, not the parts inside it.
+  const forwarded = node.type.toLowerCase() === "message/rfc822"
+  if (node.childNodes?.length && !forwarded) {
+    return node.childNodes.flatMap(attachmentsOf)
+  }
   const name =
     node.dispositionParameters?.filename ?? node.parameters?.name ?? undefined
   const disposition = node.disposition?.toLowerCase()
   const isAttachment =
+    forwarded ||
     disposition === "attachment" ||
     (name !== undefined && !node.type.toLowerCase().startsWith("text/"))
   if (!isAttachment) return []

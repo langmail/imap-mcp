@@ -19,6 +19,9 @@ import {
   messageTags,
   READ_ONLY,
   resolveMailbox,
+  searchUids,
+  uidRanges,
+  examine,
   SAFETY_LINE,
   selectableFolders,
   sortFolderLabels,
@@ -36,7 +39,7 @@ const MAX_QUERY_TERMS = 10
 const LIST_ATTACHMENT_LIMIT = 5
 
 const QUERY_DESCRIPTION =
-  "Free-text search over subject, body, and addresses. Terms are OR'd — a message matches if it contains ANY term. Messages containing every term come first, then the rest ranked by how many terms they contain, across all pages (each hit shows matched: X/N terms). Wrap a phrase in double quotes to match only messages holding those words next to each other, in that order. Narrow with from/after/before/read/starred/todo, not by adding terms; only the first 10 terms are used."
+  'Free-text search over subject, body, and addresses (IMAP SEARCH TEXT: every header counts, and most servers match a term anywhere inside a word, so "art" finds "party"). Terms are OR\'d — a message matches if it contains ANY term. Messages containing every term come first, then the rest ranked by how many terms they contain, across all pages (each hit shows matched: X/N terms). Wrap a phrase in double quotes to match only messages holding those words next to each other, in that order. Narrow with from/after/before/read/starred/todo, not by adding terms; only the first 10 terms are used.'
 
 export const searchEmailsShape = {
   after: z.iso
@@ -245,18 +248,19 @@ async function searchFolder(
   client: ImapFlow,
   base: SearchObject,
   terms: string[],
+  path: string,
 ): Promise<Map<number, number>> {
   const ranks = new Map<number, number>()
   if (terms.length === 0) {
     const criteria = Object.keys(base).length > 0 ? base : { all: true }
-    for (const uid of (await client.search(criteria, { uid: true })) || []) {
+    for (const uid of await searchUids(client, criteria, path)) {
       ranks.set(uid, 0)
     }
     return ranks
   }
   for (const term of terms) {
-    const uids = await client.search({ ...base, text: term }, { uid: true })
-    for (const uid of uids || []) ranks.set(uid, (ranks.get(uid) ?? 0) + 1)
+    const uids = await searchUids(client, { ...base, text: term }, path)
+    for (const uid of uids) ranks.set(uid, (ranks.get(uid) ?? 0) + 1)
   }
   return ranks
 }
@@ -273,13 +277,12 @@ async function collectHits(
   const hits = new Map<string, Hit>()
   for (const folder of folders) {
     // EXAMINE: nothing in a read-only folder changes, \Seen included.
-    const opened = await client.mailboxOpen(folder.path, { readOnly: true })
-    if (opened.exists === 0) continue
-    const ranks = await searchFolder(client, base, terms)
+    const opened = await examine(client, folder.path)
+    if (!opened || opened.exists === 0) continue
+    const ranks = await searchFolder(client, base, terms, folder.path)
     if (ranks.size === 0) continue
-    const uids = [...ranks.keys()]
     for await (const msg of client.fetch(
-      uids,
+      uidRanges([...ranks.keys()]),
       { uid: true, internalDate: true },
       { uid: true },
     )) {
@@ -363,7 +366,7 @@ async function renderPage(
     await client.mailboxOpen(path, { readOnly: true })
     const byUid = new Map(hits.map((h) => [h.uid, h]))
     for await (const msg of client.fetch(
-      [...byUid.keys()],
+      uidRanges([...byUid.keys()]),
       { uid: true, envelope: true, flags: true, bodyStructure: true },
       { uid: true },
     )) {
@@ -428,7 +431,9 @@ export async function searchEmails(
     ? queryTerms(args.query).slice(0, MAX_QUERY_TERMS)
     : []
   if (args.query && terms.length === 0) {
-    return errorResult("query contains no searchable terms.")
+    return errorResult(
+      "query contains no searchable terms. Nothing was searched. Put words in query, or leave it out and search with the other filters.",
+    )
   }
   const search = searchFingerprint(args)
   let cursor: PageCursor | undefined

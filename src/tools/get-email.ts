@@ -12,6 +12,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import {
   attachmentsOf,
   decodeMessageId,
+  examine,
+  searchUids,
   errorResult,
   folderLabel,
   formatAddresses,
@@ -70,10 +72,10 @@ async function locate(
   let first: { folder: ListResponse; uid: number } | undefined
   const labels: string[] = []
   for (const folder of folders) {
-    const opened = await client.mailboxOpen(folder.path, { readOnly: true })
-    if (opened.exists === 0) continue
-    const uids = await client.search({ emailId: ref.emailId }, { uid: true })
-    if (!uids || uids.length === 0) continue
+    const opened = await examine(client, folder.path)
+    if (!opened || opened.exists === 0) continue
+    const uids = await searchUids(client, { emailId: ref.emailId }, folder.path)
+    if (uids.length === 0) continue
     first ??= { folder, uid: uids[0] }
     labels.push(folderLabel(folder))
   }
@@ -108,6 +110,8 @@ async function plainTextBody(
 ): Promise<string | null> {
   const find = (node = msg.bodyStructure): string | undefined => {
     if (!node) return undefined
+    // Not into a forwarded message: its text is not this message's body.
+    if (node.type.toLowerCase() === "message/rfc822") return undefined
     if (node.childNodes?.length) {
       for (const child of node.childNodes) {
         const part = find(child)
@@ -200,7 +204,7 @@ export const GET_EMAIL_DESCRIPTION =
   "Fetch a single message's recipients, folders and body by id. The body is " +
   "rendered as readable text/markdown regardless of how the sender " +
   "formatted it (HTML newsletters and invoices come back as clean " +
-  "markdown, not raw HTML). Use the id returned by search_emails; on servers without a stable " +
+  "markdown, not raw HTML); a message over 10 MB shows only its plain-text part, if it has one. Use the id returned by search_emails; on servers without a stable " +
   "message id (OBJECTID or Gmail) the id changes when the message moves to another folder, so " +
   "search again if it is not found. Attachments are listed after the body with filename, media type " +
   'and size; parts marked "inline" are images referenced by the HTML body (logos, ' +
