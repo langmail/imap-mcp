@@ -1,6 +1,6 @@
 // An in-memory stand-in for ImapFlow, for the read tools' tests: folders
 // holding messages, and the SEARCH and FETCH subset those tools use.
-// `threadId` set anywhere makes the server one that announces thread ids.
+// A message with `threadId` behaves as on a server with OBJECTID or Gmail.
 
 import { vi } from "vitest"
 import type {

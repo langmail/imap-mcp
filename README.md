@@ -147,7 +147,7 @@ Lists every message of a message's conversation, oldest first, in every folder, 
 
 **Parameters:**
 
-- `id` (string, required): A message id from `search_emails`
+- `id` (string, required): A message id from `search_emails` or `get_thread`
 
 **Example:**
 

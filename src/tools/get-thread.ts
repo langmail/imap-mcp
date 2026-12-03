@@ -104,6 +104,7 @@ async function threadMessages(
 ): Promise<Map<string, Hit>> {
   const hits = new Map<string, Hit>()
   const searches = threadSearches(key)
+  if (searches.length === 0) return hits
   for (const folder of folders) {
     // EXAMINE: nothing in a read-only folder changes, \Seen included.
     const opened = await examine(client, folder.path)
@@ -193,7 +194,7 @@ export const GET_THREAD_DESCRIPTION =
   'tags, flags (unread, starred; a message without "unread" has been read) and the attachments\' names, types and sizes; ' +
   'the message asked about is marked "← requested". ' +
   "The thread spans every folder, so the user's own replies in Sent are included. " +
-  "It is the server's thread id where the server has one (OBJECTID or Gmail), otherwise every message " +
+  "It is the server's thread id where the server has one (THREADID, RFC 8474, or Gmail), otherwise every message " +
   "linked to this one by its Message-ID, In-Reply-To and References headers. " +
   "Messages carry no body snippet: use get_email with an id for full bodies and recipients. " +
   "Take the id from search_emails; on servers without a stable message id (OBJECTID or Gmail) ids change when " +

@@ -206,6 +206,29 @@ describe("get_thread", () => {
     expect(out).toContain("2. Re: Budget  ← requested")
   })
 
+  test("by headers from the newest reply: its References find the root, In-Reply-To a later reply", async () => {
+    const withLater = plain()
+    // A client that sets In-Reply-To but no References.
+    withLater[0].messages.push({
+      uid: 5,
+      date: "2026-11-05T09:00:00Z",
+      subject: "Re: Re: Budget",
+      from: "me@example.org",
+      messageId: "<r3@example.org>",
+      inReplyTo: "<r2@example.com>",
+    })
+    const { createClient } = fakeClient(withLater)
+    const out = (await getThread(createClient, uidId("INBOX", "5", 2)))
+      .content[0].text
+    const subjects = [...out.matchAll(/^\d+\. (.*)$/gm)].map((m) => m[1])
+    expect(subjects).toEqual([
+      "Budget",
+      "Re: Budget",
+      "Re: Budget  ← requested",
+      "Re: Re: Budget",
+    ])
+  })
+
   test("a message without a Message-ID is a thread of one", async () => {
     const { createClient } = fakeClient(plain())
     const out = (await getThread(createClient, uidId("INBOX", "5", 4)))
