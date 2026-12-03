@@ -19,6 +19,22 @@ export const READ_ONLY = {
   readOnlyHint: true,
 }
 
+/** Writes inside the user's own mailbox that the user can undo: langmail-mcp's ACCOUNT_WRITE. */
+export const ACCOUNT_WRITE = {
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+  readOnlyHint: false,
+}
+
+/** Removes something from the user's mailbox: langmail-mcp's ACCOUNT_DESTRUCTIVE. */
+export const ACCOUNT_DESTRUCTIVE = {
+  destructiveHint: true,
+  idempotentHint: false,
+  openWorldHint: false,
+  readOnlyHint: false,
+}
+
 export interface ToolResult {
   content: { type: "text"; text: string }[]
   isError?: boolean
@@ -93,7 +109,7 @@ export async function selectableFolders(
   )
 }
 
-function placeOf(folder: ListResponse) {
+export function placeOf(folder: ListResponse) {
   const specialUse =
     folder.path.toUpperCase() === "INBOX"
       ? "\\Inbox"
@@ -126,6 +142,7 @@ export function sortFolderLabels(labels: Iterable<string>): string[] {
 export function resolveMailbox(
   folders: ListResponse[],
   name: string,
+  nothing = "Nothing was searched.",
 ): ListResponse | ToolResult {
   const place = PLACES.find((p) => p.name.toLowerCase() === name.toLowerCase())
   const found =
@@ -135,8 +152,16 @@ export function resolveMailbox(
   if (found) return found
   const available = sortFolderLabels(folders.map(folderLabel))
   return errorResult(
-    `Mailbox not found: ${name}. Nothing was searched. Available folders: ${available.join(", ")}.`,
+    `Mailbox not found: ${name}. ${nothing} Available folders: ${available.join(", ")}.`,
   )
+}
+
+/** The folder holding a standard place, such as Archive or Trash, if any. */
+export function findPlace(
+  folders: ListResponse[],
+  name: (typeof PLACES)[number]["name"],
+): ListResponse | undefined {
+  return folders.find((f) => placeOf(f)?.name === name)
 }
 
 /**

@@ -7,10 +7,14 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 
 import { parseAccess, restrictToAccess } from "./access.js"
 import { buildInstructions } from "./instructions.js"
+import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
 import { registerGetThread } from "./tools/get-thread.js"
+import { registerMarkEmails } from "./tools/mark-emails.js"
+import { registerMoveEmails } from "./tools/move-emails.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
+import { registerTrashEmails } from "./tools/trash-emails.js"
 
 export async function main() {
   const access = parseAccess(process.argv.slice(2), process.env)
@@ -47,6 +51,10 @@ export async function main() {
   registerSearchEmails(createClient, server)
   registerGetEmail(createClient, server)
   registerGetThread(createClient, server)
+  registerMarkEmails(createClient, server)
+  registerArchiveEmails(createClient, server)
+  registerMoveEmails(createClient, server)
+  registerTrashEmails(createClient, server)
 
   // Start receiving messages on stdin and sending messages on stdout
   const transport = new StdioServerTransport()

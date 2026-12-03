@@ -1,6 +1,8 @@
-// An in-memory stand-in for ImapFlow, for the read tools' tests: folders
-// holding messages, and the SEARCH and FETCH subset those tools use.
-// A message with `threadId` behaves as on a server with OBJECTID or Gmail.
+// An in-memory stand-in for ImapFlow, for the tools' tests: folders holding
+// messages, and the SEARCH, FETCH, STORE and MOVE subset the tools use.
+// A message with `emailId` behaves as on a server with OBJECTID or Gmail.
+// Without MOVE in `capabilities`, a move is imapflow's fallback: COPY,
+// \Deleted, then UID EXPUNGE with UIDPLUS or else a plain EXPUNGE.
 
 import { vi } from "vitest"
 import type {
@@ -33,6 +35,8 @@ export interface FakeFolder {
   flags?: string[]
   specialUse?: string
   uidValidity?: number
+  /** PERMANENTFLAGS on a read-write open; left out, the server sends none. */
+  permanentFlags?: string[]
   messages: FakeMessage[]
 }
 
@@ -53,7 +57,10 @@ function matches(m: FakeMessage, q: SearchObject): boolean {
     if (typeof value === "string" && !actual.includes(value)) return false
   }
   if (q.threadId && m.threadId !== q.threadId) return false
+  if (q.uid && !parseRanges(String(q.uid)).includes(m.uid)) return false
   const flags = new Set(m.flags ?? [])
+  if (q.deleted !== undefined && flags.has("\\Deleted") !== q.deleted)
+    return false
   if (q.seen !== undefined && flags.has("\\Seen") !== q.seen) return false
   if (q.flagged !== undefined && flags.has("\\Flagged") !== q.flagged)
     return false
@@ -79,8 +86,29 @@ function parseRanges(range: string): number[] {
   })
 }
 
-export function fakeClient(folders: FakeFolder[]) {
+export function fakeClient(
+  folders: FakeFolder[],
+  capabilities: string[] = ["MOVE", "UIDPLUS"],
+) {
   let open: FakeFolder | undefined
+  const commands: string[] = []
+  const setFlags = (range: string, change: (flags: Set<string>) => void) => {
+    for (const uid of parseRanges(range)) {
+      const m = find(uid)
+      if (!m) continue
+      const flags = new Set(m.flags ?? [])
+      change(flags)
+      m.flags = [...flags]
+    }
+  }
+  const expunge = (uids?: number[]) => {
+    if (!open) return
+    open.messages = open.messages.filter(
+      (m) =>
+        !(m.flags ?? []).includes("\\Deleted") ||
+        (uids !== undefined && !uids.includes(m.uid)),
+    )
+  }
   const find = (uid: number) => open?.messages.find((m) => m.uid === uid)
   const toFetched = (m: FakeMessage) => ({
     seq: m.uid,
@@ -105,6 +133,8 @@ export function fakeClient(folders: FakeFolder[]) {
     source: m.source === undefined ? undefined : Buffer.from(m.source),
   })
   const client = {
+    capabilities: new Map(capabilities.map((c) => [c, true])),
+    commands,
     on: vi.fn(),
     connect: vi.fn(async () => {}),
     logout: vi.fn(async () => {}),
@@ -134,7 +164,47 @@ export function fakeClient(folders: FakeFolder[]) {
         readOnly: opts?.readOnly,
         uidValidity: BigInt(open.uidValidity ?? 1),
         exists: open.messages.length,
+        permanentFlags:
+          opts?.readOnly || !open.permanentFlags
+            ? undefined
+            : new Set(open.permanentFlags),
       }
+    }),
+    messageFlagsAdd: vi.fn(async (range: string, flags: string[]) => {
+      commands.push(`STORE ${open?.path} ${range} +${flags.join(" ")}`)
+      setFlags(range, (set) => flags.forEach((f) => set.add(f)))
+      return true
+    }),
+    messageFlagsRemove: vi.fn(async (range: string, flags: string[]) => {
+      commands.push(`STORE ${open?.path} ${range} -${flags.join(" ")}`)
+      setFlags(range, (set) => flags.forEach((f) => set.delete(f)))
+      return true
+    }),
+    messageMove: vi.fn(async (range: string, destination: string) => {
+      const source = open
+      const dest = folders.find((f) => f.path === destination)
+      if (!source || !dest) return false
+      const uids = parseRanges(range)
+      const moving = source.messages.filter((m) => uids.includes(m.uid))
+      let next = Math.max(0, ...dest.messages.map((m) => m.uid)) + 1
+      dest.messages.push(
+        ...moving.map((m) => ({
+          ...m,
+          flags: [...(m.flags ?? [])],
+          uid: next++,
+        })),
+      )
+      if (capabilities.includes("MOVE")) {
+        commands.push(`MOVE ${source.path} ${range} ${destination}`)
+        source.messages = source.messages.filter((m) => !uids.includes(m.uid))
+      } else {
+        commands.push(`COPY ${source.path} ${range} ${destination}`)
+        setFlags(range, (set) => set.add("\\Deleted"))
+        const byUid = capabilities.includes("UIDPLUS")
+        commands.push(`${byUid ? "UID EXPUNGE" : "EXPUNGE"} ${source.path}`)
+        expunge(byUid ? uids : undefined)
+      }
+      return { path: source.path, destination }
     }),
     search: vi.fn(async (q: SearchObject) =>
       (open?.messages ?? []).filter((m) => matches(m, q)).map((m) => m.uid),

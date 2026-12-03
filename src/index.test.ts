@@ -20,6 +20,18 @@ vi.mock("./tools/get-email.js", () => ({
 vi.mock("./tools/get-thread.js", () => ({
   registerGetThread: vi.fn(),
 }))
+vi.mock("./tools/mark-emails.js", () => ({
+  registerMarkEmails: vi.fn(),
+}))
+vi.mock("./tools/archive-emails.js", () => ({
+  registerArchiveEmails: vi.fn(),
+}))
+vi.mock("./tools/move-emails.js", () => ({
+  registerMoveEmails: vi.fn(),
+}))
+vi.mock("./tools/trash-emails.js", () => ({
+  registerTrashEmails: vi.fn(),
+}))
 vi.mock("./access.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./access.js")>()),
   restrictToAccess: vi.fn(),
@@ -29,6 +41,10 @@ import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
 import { registerGetEmail } from "./tools/get-email.js"
 import { registerGetThread } from "./tools/get-thread.js"
+import { registerMarkEmails } from "./tools/mark-emails.js"
+import { registerArchiveEmails } from "./tools/archive-emails.js"
+import { registerMoveEmails } from "./tools/move-emails.js"
+import { registerTrashEmails } from "./tools/trash-emails.js"
 import { buildInstructions } from "./instructions.js"
 
 describe("main", () => {
@@ -91,6 +107,10 @@ describe("main", () => {
     expect(vi.mocked(registerSearchEmails).mock.calls[0][0]).toBe(createClient)
     expect(vi.mocked(registerGetEmail).mock.calls[0][0]).toBe(createClient)
     expect(vi.mocked(registerGetThread).mock.calls[0][0]).toBe(createClient)
+    expect(vi.mocked(registerMarkEmails).mock.calls[0][0]).toBe(createClient)
+    expect(vi.mocked(registerArchiveEmails).mock.calls[0][0]).toBe(createClient)
+    expect(vi.mocked(registerMoveEmails).mock.calls[0][0]).toBe(createClient)
+    expect(vi.mocked(registerTrashEmails).mock.calls[0][0]).toBe(createClient)
 
     // Verify each tool call gets an IMAP client built from the environment
     createClient()

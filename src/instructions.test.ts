@@ -8,6 +8,10 @@ import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
 import { registerGetThread } from "./tools/get-thread.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
+import { registerMarkEmails } from "./tools/mark-emails.js"
+import { registerArchiveEmails } from "./tools/archive-emails.js"
+import { registerMoveEmails } from "./tools/move-emails.js"
+import { registerTrashEmails } from "./tools/trash-emails.js"
 
 function registeredTools(): string[] {
   const names: string[] = []
@@ -20,6 +24,10 @@ function registeredTools(): string[] {
   registerSearchEmails(createClient, server)
   registerGetEmail(createClient, server)
   registerGetThread(createClient, server)
+  registerMarkEmails(createClient, server)
+  registerArchiveEmails(createClient, server)
+  registerMoveEmails(createClient, server)
+  registerTrashEmails(createClient, server)
   return names
 }
 
