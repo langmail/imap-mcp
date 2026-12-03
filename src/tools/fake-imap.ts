@@ -1,0 +1,130 @@
+// An in-memory stand-in for ImapFlow, for the read tools' tests: folders
+// holding messages, and the SEARCH and FETCH subset those tools use.
+
+import { vi } from "vitest"
+import type {
+  ImapFlow,
+  ListResponse,
+  MessageStructureObject,
+  SearchObject,
+} from "imapflow"
+
+export interface FakeMessage {
+  uid: number
+  emailId?: string
+  date: string
+  subject: string
+  from: string
+  to?: string
+  text?: string
+  flags?: string[]
+  bodyStructure?: MessageStructureObject
+  source?: string
+  size?: number
+}
+
+export interface FakeFolder {
+  path: string
+  flags?: string[]
+  specialUse?: string
+  uidValidity?: number
+  messages: FakeMessage[]
+}
+
+const DAY = (d: Date | string) => new Date(d).toISOString().slice(0, 10)
+
+function matches(m: FakeMessage, q: SearchObject): boolean {
+  const flags = new Set(m.flags ?? [])
+  if (q.seen !== undefined && flags.has("\\Seen") !== q.seen) return false
+  if (q.flagged !== undefined && flags.has("\\Flagged") !== q.flagged)
+    return false
+  if (q.keyword && !flags.has(q.keyword)) return false
+  if (q.unKeyword && flags.has(q.unKeyword)) return false
+  if (q.from && !m.from.toLowerCase().includes(q.from.toLowerCase()))
+    return false
+  if (q.emailId && m.emailId !== q.emailId) return false
+  if (q.since && DAY(m.date) < DAY(q.since)) return false
+  if (q.before && DAY(m.date) >= DAY(q.before)) return false
+  if (q.text) {
+    const haystack = `${m.subject} ${m.from} ${m.text ?? ""}`.toLowerCase()
+    if (!haystack.includes(q.text.toLowerCase())) return false
+  }
+  return true
+}
+
+export function fakeClient(folders: FakeFolder[]) {
+  let open: FakeFolder | undefined
+  const find = (uid: number) => open?.messages.find((m) => m.uid === uid)
+  const toFetched = (m: FakeMessage) => ({
+    seq: m.uid,
+    uid: m.uid,
+    emailId: m.emailId,
+    internalDate: new Date(m.date),
+    flags: new Set(m.flags ?? []),
+    size: m.size ?? (m.source ?? "").length,
+    envelope: {
+      subject: m.subject,
+      from: [{ name: "", address: m.from }],
+      to: m.to ? [{ name: "", address: m.to }] : [],
+    },
+    bodyStructure: m.bodyStructure ?? { type: "text/plain", part: "1" },
+    source: m.source === undefined ? undefined : Buffer.from(m.source),
+  })
+  const client = {
+    on: vi.fn(),
+    connect: vi.fn(async () => {}),
+    logout: vi.fn(async () => {}),
+    close: vi.fn(),
+    list: vi.fn(async (): Promise<ListResponse[]> =>
+      folders.map((f) => {
+        const segments = f.path.split("/")
+        return {
+          path: f.path,
+          pathAsListed: f.path,
+          name: segments[segments.length - 1],
+          delimiter: "/",
+          parent: segments.slice(0, -1),
+          parentPath: segments.slice(0, -1).join("/"),
+          flags: new Set(f.flags ?? []),
+          specialUse: f.specialUse,
+          listed: true,
+          subscribed: true,
+        }
+      }),
+    ),
+    mailboxOpen: vi.fn(async (path: string, opts?: { readOnly?: boolean }) => {
+      open = folders.find((f) => f.path === path)
+      if (!open) throw new Error(`Mailbox doesn't exist: ${path}`)
+      return {
+        path,
+        readOnly: opts?.readOnly,
+        uidValidity: BigInt(open.uidValidity ?? 1),
+        exists: open.messages.length,
+      }
+    }),
+    search: vi.fn(async (q: SearchObject) =>
+      (open?.messages ?? []).filter((m) => matches(m, q)).map((m) => m.uid),
+    ),
+    fetch: vi.fn(async function* (uids: number[]) {
+      for (const uid of uids) {
+        const m = find(uid)
+        if (m) yield toFetched(m)
+      }
+    }),
+    fetchOne: vi.fn(async (uid: string) => {
+      const m = find(Number(uid))
+      return m ? toFetched(m) : false
+    }),
+    download: vi.fn(async (uid: string) => {
+      const m = find(Number(uid))
+      if (!m) return {}
+      return {
+        meta: {},
+        content: (async function* () {
+          yield Buffer.from(m.text ?? "")
+        })(),
+      }
+    }),
+  }
+  return { client, createClient: () => client as unknown as ImapFlow }
+}

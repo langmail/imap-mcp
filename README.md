@@ -10,8 +10,8 @@
 <h1 align="center">imap-mcp</h1>
 
 <p align="center">
-  <b>An MCP server that lets your AI agent save email drafts to any IMAP mailbox.</b><br>
-  It gives your agent one tool, <code>create_draft</code>, which saves a message to your Drafts folder for you to review and send. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
+  <b>An MCP server that lets your AI agent search, read and draft email in any IMAP mailbox.</b><br>
+  Your agent finds and reads mail in every folder with <code>search_emails</code> and <code>get_email</code>, and saves drafts for you to review and send with <code>create_draft</code>. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
 </p>
 
 <p align="center">
@@ -50,6 +50,7 @@
 
 ## ✨ Features
 
+- **Search and Read**: Find mail in every folder by text, sender, date, read state, star or to-do, and read it as clean text, without marking it read
 - **Email Draft Creation**: Create draft emails that are saved to your IMAP server's drafts folder
 - **IMAP Integration**: Connect to an IMAP server that accepts username-and-password login, such as Gmail with an [app password](https://support.google.com/accounts/answer/185833) instead of your account password. Providers that allow only OAuth login over IMAP, such as Outlook.com, don't work.
 - **Secure Authentication**: Uses environment variables for secure credential management
@@ -69,6 +70,46 @@ node dist/index.js
 ```
 
 ## Available Tools
+
+The server also sends instructions that tell the agent where to start.
+
+### `search_emails`
+
+Finds messages in every folder, or in one, and lists them a page at a time with id, subject, sender, date, folders, tags, unread and starred flags, and attachments. Searching never marks anything read.
+
+**Parameters** (at least one filter is required):
+- `query` (string, optional): Free text over subject, body and addresses. Messages holding any term match; those holding every term come first, then the rest by how many terms they hold. A phrase in double quotes matches as written.
+- `after` / `before` (UTC ISO-8601 timestamp, optional): Only messages received on/after, or strictly before, this time
+- `from` (string, optional): Substring of the sender's name or address
+- `read` (boolean, optional): `false` for unread messages only, `true` for read ones only
+- `starred` (boolean, optional): `true` for starred (`\Flagged`) messages only, `false` for the others
+- `todo` (boolean, optional): `true` for messages flagged as a to-do (the `$label:todo` keyword [Langmail](https://langmail.me/?ref=imap-mcp) sets) only, `false` for the others
+- `mailbox` (string, optional): One folder only. `Inbox`, `Sent`, `Archive`, `Drafts`, `Trash` and `Junk` find the folder your server marks with that special-use attribute (RFC 6154), such as `[Gmail]/Sent Mail`; any other value matches a folder name exactly.
+- `limit` (number, optional): Hits per page, 1–100, default 20
+- `cursor` (string, optional): The cursor a previous result printed, for the next page of the same search
+
+**Example:**
+```json
+{
+  "read": false
+}
+```
+
+Message ids are the server's stable id where it has one (OBJECTID, RFC 8474, or Gmail's `X-GM-MSGID`), so they keep working after a message moves to another folder. On other servers an id names the folder and UID and changes when the message moves.
+
+### `get_email`
+
+Returns one message by the id `search_emails` gave: subject, sender, recipients, date, folders, tags, the body as readable text or Markdown (converted with [`langmail`](https://www.npmjs.com/package/langmail), also for HTML-only mail), and the attachments' names, types and sizes. Reading a message does not mark it read.
+
+**Parameters:**
+- `id` (string, required): The message id from `search_emails`
+
+**Example:**
+```json
+{
+  "id": "e.1784212345678901234"
+}
+```
 
 ### `create_draft`
 

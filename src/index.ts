@@ -5,12 +5,18 @@ import { ImapFlow } from "imapflow"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 
+import { INSTRUCTIONS } from "./instructions.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
+import { registerGetEmail } from "./tools/get-email.js"
+import { registerSearchEmails } from "./tools/search-emails.js"
 
-const server = new McpServer({
-  name: "imap-mcp",
-  version: "0.1.0",
-})
+const server = new McpServer(
+  {
+    name: "imap-mcp",
+    version: "0.1.0",
+  },
+  { instructions: INSTRUCTIONS },
+)
 
 export async function main() {
   const imapConfig = {
@@ -28,7 +34,10 @@ export async function main() {
     logger: false as const,
   }
 
-  registerCreateDraft(() => new ImapFlow(imapConfig), server)
+  const createClient = () => new ImapFlow(imapConfig)
+  registerCreateDraft(createClient, server)
+  registerSearchEmails(createClient, server)
+  registerGetEmail(createClient, server)
 
   // Start receiving messages on stdin and sending messages on stdout
   const transport = new StdioServerTransport()

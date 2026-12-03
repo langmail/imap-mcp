@@ -2,6 +2,8 @@ import type { ImapFlow, ListResponse } from "imapflow"
 import { z } from "zod/v4"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 
+import { errorMessage, withClient } from "./imap.js"
+
 /** Folders tried in order when the server marks none as `\Drafts`. */
 const FALLBACK_DRAFTS_FOLDERS = ["INBOX.Drafts", "Drafts"]
 
@@ -18,20 +20,8 @@ export function registerCreateDraft(
       body: z.string(),
       from: z.string().optional(),
     },
-    async ({ to, subject, body, from }) => {
-      const client = createClient()
-      // An unhandled "error" event would crash the server; the failing
-      // command rejects as well, so the tool call reports it.
-      client.on("error", () => {})
-
-      try {
-        await client.connect()
-      } catch (err) {
-        client.close()
-        throw new Error(`IMAP connection error: ${errorMessage(err)}`)
-      }
-
-      try {
+    async ({ to, subject, body, from }) =>
+      withClient(createClient, async (client) => {
         const draftsPath = await openDraftsFolder(client)
 
         const message = [
@@ -51,15 +41,12 @@ export function registerCreateDraft(
         return {
           content: [
             {
-              type: "text",
+              type: "text" as const,
               text: `Draft created successfully for ${to}`,
             },
           ],
         }
-      } finally {
-        await client.logout().catch(() => client.close())
-      }
-    },
+      }),
   )
 }
 
@@ -92,16 +79,4 @@ export function findDraftsFolder(folders: ListResponse[]): string | undefined {
   return folders.find((folder) =>
     [...folder.flags].some((flag) => flag.toLowerCase() === "\\drafts"),
   )?.path
-}
-
-/**
- * imapflow reports a server's NO or BAD as "Command failed" and keeps the
- * server's reason in `responseText`, which is what the user needs to see.
- */
-function errorMessage(err: unknown): string {
-  if (!(err instanceof Error)) return String(err)
-  const { responseText } = err as { responseText?: unknown }
-  return typeof responseText === "string" && responseText
-    ? responseText
-    : err.message
 }
