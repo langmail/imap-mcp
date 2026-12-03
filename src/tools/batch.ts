@@ -12,6 +12,7 @@ import {
   errorResult,
   examine,
   type MessageRef,
+  placeOf,
   searchUids,
   selectableFolders,
   textResult,
@@ -172,8 +173,15 @@ const isFlagView = (folder: ListResponse): boolean =>
 export async function moveCopies(
   client: ImapFlow,
   copies: { id: string; loc: Location }[],
-  destination: string,
+  destination: ListResponse,
 ): Promise<{ moved: Set<string>; failed: Map<string, string> }> {
+  // Gmail's All Mail holds every message that is not in Spam or Trash, and
+  // taking one out of it deletes it. COPY adds the destination label and
+  // leaves it there; only into Trash does it leave All Mail.
+  const copyFrom = new Set(
+    copies.filter((c) => isAllMail(c.loc.folder)).map((c) => c.loc.folder.path),
+  )
+  const toTrash = placeOf(destination)?.name === "Trash"
   const moved = new Set<string>()
   const failed = new Map<string, string>()
   const caps = client.capabilities
@@ -184,6 +192,18 @@ export async function moveCopies(
       entries.forEach((e) => failed.set(e.id, reason))
     try {
       await client.mailboxOpen(path)
+      if (copyFrom.has(path) && !toTrash) {
+        if (
+          !(await client.messageCopy(uidRanges(uids), destination.path, {
+            uid: true,
+          }))
+        ) {
+          fail(`the server refused the copy out of ${path}`)
+          continue
+        }
+        entries.forEach((e) => moved.add(e.id))
+        continue
+      }
       if (plainExpunge) {
         const deleted = await searchUids(client, { deleted: true }, path)
         if (deleted.some((uid) => !uids.includes(uid))) {
@@ -193,9 +213,13 @@ export async function moveCopies(
           continue
         }
       }
-      const result = await client.messageMove(uidRanges(uids), destination, {
-        uid: true,
-      })
+      const result = await client.messageMove(
+        uidRanges(uids),
+        destination.path,
+        {
+          uid: true,
+        },
+      )
       if (!result) {
         fail(`the server refused the move out of ${path}`)
         continue
@@ -267,7 +291,7 @@ export async function fileMessages(
   const copies = [...located.locations].flatMap(([id, locs]) =>
     sourcesOf(locs).map((loc) => ({ id, loc })),
   )
-  const { moved, failed } = await moveCopies(client, copies, destination.path)
+  const { moved, failed } = await moveCopies(client, copies, destination)
   const outcomes = new Map<string, Outcome>([
     ...outcomesOf([...located.locations.keys()], moved, failed).map(
       (o) => [o.id, o] as const,

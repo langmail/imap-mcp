@@ -122,7 +122,7 @@ describe("move_emails", () => {
     },
   )
 
-  test("on Gmail, a message only in All Mail is moved from there", async () => {
+  test("on Gmail, a message only in All Mail is copied into the folder and stays in All Mail", async () => {
     const data: FakeFolder[] = [
       {
         path: "[Gmail]/All Mail",
@@ -137,7 +137,9 @@ describe("move_emails", () => {
       mailbox: "Work",
     })
     expect(result.content[0].text).toBe("Moved 1 message(s) to Work.")
-    expect(client.commands).toEqual(["MOVE [Gmail]/All Mail 7 Work"])
+    // A COPY adds the label; a MOVE out of All Mail would delete the message
+    expect(client.commands).toEqual(["COPY [Gmail]/All Mail 7 Work"])
+    expect(data[0].messages).toHaveLength(1)
   })
 
   test("on Gmail, a message in the destination and All Mail is already there", async () => {

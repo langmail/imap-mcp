@@ -184,6 +184,19 @@ export function fakeClient(
       setFlags(range, (set) => flags.forEach((f) => set.delete(f)))
       return true
     }),
+    messageCopy: vi.fn(async (range: string, destination: string) => {
+      const dest = folders.find((f) => f.path === destination)
+      if (!open || !dest || open.refuseWrites) return false
+      commands.push(`COPY ${open.path} ${range} ${destination}`)
+      const uids = parseRanges(range)
+      let next = Math.max(0, ...dest.messages.map((m) => m.uid)) + 1
+      dest.messages.push(
+        ...open.messages
+          .filter((m) => uids.includes(m.uid))
+          .map((m) => ({ ...m, flags: [...(m.flags ?? [])], uid: next++ })),
+      )
+      return { path: open.path, destination }
+    }),
     messageMove: vi.fn(async (range: string, destination: string) => {
       const source = open
       const dest = folders.find((f) => f.path === destination)

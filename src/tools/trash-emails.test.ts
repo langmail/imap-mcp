@@ -74,4 +74,19 @@ describe("trash_emails", () => {
     )
     expect(client.commands).toEqual([])
   })
+
+  test("on Gmail, an archived message moves out of All Mail into Trash", async () => {
+    const data: FakeFolder[] = [
+      {
+        path: "[Gmail]/All Mail",
+        specialUse: "\\All",
+        messages: [msg(7, "g1")],
+      },
+      { path: "[Gmail]/Trash", specialUse: "\\Trash", messages: [] },
+    ]
+    const { client, createClient } = fakeClient(data)
+    const result = await trashEmails(createClient, { ids: [stable("g1")] })
+    expect(result.content[0].text).toBe("Trashed 1 message(s).")
+    expect(client.commands).toEqual(["MOVE [Gmail]/All Mail 7 [Gmail]/Trash"])
+  })
 })
