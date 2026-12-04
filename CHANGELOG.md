@@ -1,3 +1,15 @@
+# [1.4.0](https://github.com/langmail/imap-mcp/compare/v1.3.0...v1.4.0) (2026-12-04)
+
+
+### Bug Fixes
+
+* start the server when launched through npx or a bin link ([#74](https://github.com/langmail/imap-mcp/issues/74)) ([4753e84](https://github.com/langmail/imap-mcp/commit/4753e843c60910f8d7b1dcd592fcc3e6bf48da88)), closes [#70](https://github.com/langmail/imap-mcp/issues/70)
+
+
+### Features
+
+* unsubscribe from a mailing list with unsubscribe_from_list ([#76](https://github.com/langmail/imap-mcp/issues/76)) ([3858688](https://github.com/langmail/imap-mcp/commit/3858688123583dadf878c830731b4a6afb813144)), closes [#50](https://github.com/langmail/imap-mcp/issues/50)
+
 # [1.3.0](https://github.com/langmail/imap-mcp/compare/v1.2.0...v1.3.0) (2026-12-03)
 
 
