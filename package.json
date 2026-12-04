@@ -1,7 +1,7 @@
 {
   "name": "imap-mcp",
   "mcpName": "io.github.langmail/imap-mcp",
-  "description": "An MCP server that lets your AI agent search, read and draft email in any IMAP mailbox.",
+  "description": "IMAP MCP server: your AI agent searches, reads, files and drafts email in any IMAP mailbox.",
   "keywords": [
     "imap",
     "email",
@@ -45,7 +45,7 @@
   "bugs": {
     "url": "https://github.com/langmail/imap-mcp/issues"
   },
-  "homepage": "https://github.com/langmail/imap-mcp#readme",
+  "homepage": "https://langmail.me/?ref=imap-mcp",
   "author": "Dominik Grusemann",
   "license": "MIT OR Apache-2.0",
   "dependencies": {
