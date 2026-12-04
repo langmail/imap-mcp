@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import { realpathSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import "dotenv/config"
 import { ImapFlow } from "imapflow"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
@@ -55,7 +57,24 @@ export async function main() {
   console.error(`imap-mcp started with access level ${access.level}`)
 }
 
+/**
+ * Whether `scriptPath` (`process.argv[1]`) launched the module at
+ * `moduleUrl`. npm's bin link and `npx` run this file through a symlink, so
+ * both sides are compared as resolved file paths, not as URLs.
+ */
+export function isEntryPoint(
+  scriptPath: string | undefined,
+  moduleUrl: string,
+): boolean {
+  if (!scriptPath) return false
+  try {
+    return realpathSync(scriptPath) === realpathSync(fileURLToPath(moduleUrl))
+  } catch {
+    return false
+  }
+}
+
 // Only run main if this file is executed directly (not imported)
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntryPoint(process.argv[1], import.meta.url)) {
   main()
 }
