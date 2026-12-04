@@ -1,3 +1,12 @@
+## [2.0.1](https://github.com/langmail/imap-mcp/compare/v2.0.0...v2.0.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* list imap-mcp with keywords, a title, a website and the access level ([#89](https://github.com/langmail/imap-mcp/issues/89)) ([5f6754c](https://github.com/langmail/imap-mcp/commit/5f6754c8afc5264a6cb1e382ace33f51a88f123e)), closes [#83](https://github.com/langmail/imap-mcp/issues/83)
+* name the missing IMAP settings when a tool is called unconfigured ([#91](https://github.com/langmail/imap-mcp/issues/91)) ([aab0bd2](https://github.com/langmail/imap-mcp/commit/aab0bd2a6e3107324b4225144775941b42dc0a8f)), closes [#84](https://github.com/langmail/imap-mcp/issues/84)
+* point unsubscribe_from_list at archive_emails and move_emails ([#90](https://github.com/langmail/imap-mcp/issues/90)) ([0b85a83](https://github.com/langmail/imap-mcp/commit/0b85a830e7b9e01b7ae82e22b807ec38aa3139d3)), closes [#75](https://github.com/langmail/imap-mcp/issues/75)
+
 # [2.0.0](https://github.com/langmail/imap-mcp/compare/v1.5.0...v2.0.0) (2026-12-04)
 
 
