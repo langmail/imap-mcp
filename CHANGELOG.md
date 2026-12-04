@@ -1,3 +1,10 @@
+## [2.0.2](https://github.com/langmail/imap-mcp/compare/v2.0.1...v2.0.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* lead the one-liner with "IMAP MCP server" and point homepage at Langmail ([#88](https://github.com/langmail/imap-mcp/issues/88)) ([524b3e8](https://github.com/langmail/imap-mcp/commit/524b3e840f43b37c7258337dcd802cb31f0f911c)), closes [#81](https://github.com/langmail/imap-mcp/issues/81)
+
 ## [2.0.1](https://github.com/langmail/imap-mcp/compare/v2.0.0...v2.0.1) (2026-12-04)
 
 
