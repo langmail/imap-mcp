@@ -1,4 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { ImapFlow } from "imapflow"
@@ -32,6 +42,9 @@ vi.mock("./tools/move-emails.js", () => ({
 vi.mock("./tools/trash-emails.js", () => ({
   registerTrashEmails: vi.fn(),
 }))
+vi.mock("./tools/unsubscribe-from-list.js", () => ({
+  registerUnsubscribeFromList: vi.fn(),
+}))
 vi.mock("./access.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./access.js")>()),
   restrictToAccess: vi.fn(),
@@ -45,6 +58,7 @@ import { registerMarkEmails } from "./tools/mark-emails.js"
 import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerMoveEmails } from "./tools/move-emails.js"
 import { registerTrashEmails } from "./tools/trash-emails.js"
+import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 import { buildInstructions } from "./instructions.js"
 
 describe("main", () => {
@@ -111,6 +125,9 @@ describe("main", () => {
     expect(vi.mocked(registerArchiveEmails).mock.calls[0][0]).toBe(createClient)
     expect(vi.mocked(registerMoveEmails).mock.calls[0][0]).toBe(createClient)
     expect(vi.mocked(registerTrashEmails).mock.calls[0][0]).toBe(createClient)
+    expect(vi.mocked(registerUnsubscribeFromList).mock.calls[0][0]).toBe(
+      createClient,
+    )
 
     // Verify each tool call gets an IMAP client built from the environment
     createClient()
@@ -174,5 +191,46 @@ describe("main", () => {
       'imap-mcp cannot start: MCP_ACCESS (--access): "send-only" is not an access level; use read-only, no-send, everything',
     )
     expect(server.connect).not.toHaveBeenCalled()
+  })
+})
+
+describe("isEntryPoint", () => {
+  let dir: string
+  let script: string
+
+  beforeEach(() => {
+    // A space in the path is percent-encoded in the module URL.
+    dir = mkdtempSync(join(tmpdir(), "imap mcp "))
+    mkdirSync(join(dir, "dist"))
+    mkdirSync(join(dir, "bin"))
+    script = join(dir, "dist", "index.js")
+    writeFileSync(script, "")
+  })
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it("recognises a direct run from a path with a space", async () => {
+    const { isEntryPoint } = await import("./index.js")
+    expect(isEntryPoint(script, pathToFileURL(script).href)).toBe(true)
+  })
+
+  it("recognises a launch through a symlinked bin, as npx does", async () => {
+    const link = join(dir, "bin", "imap-mcp")
+    symlinkSync(script, link)
+    const { isEntryPoint } = await import("./index.js")
+    expect(isEntryPoint(link, pathToFileURL(script).href)).toBe(true)
+  })
+
+  it("rejects another script or none", async () => {
+    const other = join(dir, "dist", "other.js")
+    writeFileSync(other, "")
+    const { isEntryPoint } = await import("./index.js")
+    expect(isEntryPoint(other, pathToFileURL(script).href)).toBe(false)
+    expect(isEntryPoint(undefined, pathToFileURL(script).href)).toBe(false)
+    expect(
+      isEntryPoint(join(dir, "missing.js"), pathToFileURL(script).href),
+    ).toBe(false)
   })
 })

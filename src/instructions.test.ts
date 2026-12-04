@@ -12,6 +12,7 @@ import { registerMarkEmails } from "./tools/mark-emails.js"
 import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerMoveEmails } from "./tools/move-emails.js"
 import { registerTrashEmails } from "./tools/trash-emails.js"
+import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 
 function registeredTools(): string[] {
   const names: string[] = []
@@ -28,6 +29,7 @@ function registeredTools(): string[] {
   registerArchiveEmails(createClient, server)
   registerMoveEmails(createClient, server)
   registerTrashEmails(createClient, server)
+  registerUnsubscribeFromList(createClient, server)
   return names
 }
 

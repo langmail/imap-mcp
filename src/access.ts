@@ -42,6 +42,7 @@ export const TOOL_ACCESS: Record<string, AccessLevel> = {
   move_emails: "no-send",
   search_emails: "read-only",
   trash_emails: "no-send",
+  unsubscribe_from_list: "everything",
 }
 
 const NAMES: Record<AccessLevel, string> = {

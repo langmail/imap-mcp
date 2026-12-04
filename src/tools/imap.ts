@@ -35,6 +35,18 @@ export const ACCOUNT_DESTRUCTIVE = {
   readOnlyHint: false,
 }
 
+/**
+ * Annotations of a tool that reaches someone outside the mailbox and cannot
+ * be taken back, such as an unsubscribe request (langmail-mcp's
+ * OUTWARD_DESTRUCTIVE).
+ */
+export const OUTWARD_DESTRUCTIVE = {
+  destructiveHint: true,
+  idempotentHint: false,
+  openWorldHint: true,
+  readOnlyHint: false,
+}
+
 export interface ToolResult {
   content: { type: "text"; text: string }[]
   isError?: boolean

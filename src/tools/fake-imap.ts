@@ -28,6 +28,10 @@ export interface FakeMessage {
   bodyStructure?: MessageStructureObject
   source?: string
   size?: number
+  /** The raw header block a `headers` fetch returns, instead of References. */
+  headers?: string
+  /** Decoded body parts by part number, for download; else `text`. */
+  parts?: Record<string, string>
 }
 
 export interface FakeFolder {
@@ -118,9 +122,11 @@ export function fakeClient(
     emailId: m.emailId,
     threadId: m.threadId,
     headers:
-      m.references === undefined
-        ? Buffer.from("\r\n")
-        : Buffer.from(`References: ${m.references}\r\n\r\n`),
+      m.headers !== undefined
+        ? Buffer.from(m.headers)
+        : m.references === undefined
+          ? Buffer.from("\r\n")
+          : Buffer.from(`References: ${m.references}\r\n\r\n`),
     internalDate: new Date(m.date),
     flags: new Set(m.flags ?? []),
     size: m.size ?? (m.source ?? "").length,
@@ -246,16 +252,20 @@ export function fakeClient(
       const m = find(Number(uid))
       return m ? toFetched(m) : false
     }),
-    download: vi.fn(async (uid: string) => {
-      const m = find(Number(uid))
-      if (!m) return {}
-      return {
-        meta: {},
-        content: (async function* () {
-          yield Buffer.from(m.text ?? "")
-        })(),
-      }
-    }),
+    download: vi.fn(
+      async (uid: string, part?: string, opts?: { uid?: boolean }) => {
+        // Without uid: true imapflow reads the range as a sequence number.
+        if (!opts?.uid) throw new Error("download without uid: true")
+        const m = find(Number(uid))
+        if (!m) return {}
+        return {
+          meta: {},
+          content: (async function* () {
+            yield Buffer.from((part && m.parts?.[part]) ?? m.text ?? "")
+          })(),
+        }
+      },
+    ),
   }
   return { client, createClient: () => client as unknown as ImapFlow }
 }
