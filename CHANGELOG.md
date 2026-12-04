@@ -1,3 +1,22 @@
+# [2.0.0](https://github.com/langmail/imap-mcp/compare/v1.5.0...v2.0.0) (2026-12-04)
+
+
+### Features
+
+* verify the IMAP server certificate, with IMAP_TLS_REJECT_UNAUTHORIZED to opt out ([#78](https://github.com/langmail/imap-mcp/issues/78)) ([f3493fd](https://github.com/langmail/imap-mcp/commit/f3493fddfa3dc834bae5f7bb1872bbb3c02e58f1))
+
+
+### BREAKING CHANGES
+
+* the IMAP server certificate is now verified by default.
+Set IMAP_TLS_REJECT_UNAUTHORIZED=false to connect to a server with a
+self-signed or otherwise untrusted certificate.
+
+
+Claude-Session: https://claude.ai/code/session_01GUiShFb9MxfnfQL6KkFJ6B
+
+Co-authored-by: Claude <noreply@anthropic.com>
+
 # [1.5.0](https://github.com/langmail/imap-mcp/compare/v1.4.0...v1.5.0) (2026-12-04)
 
 
