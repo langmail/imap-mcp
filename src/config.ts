@@ -1,0 +1,71 @@
+// The IMAP account, read from the environment. Directories such as Glama and
+// the Docker catalog start the server with nothing configured to list its
+// tools, so a missing setting does not stop the server: every tool call then
+// fails with an error that names the settings to set, without connecting.
+
+import { ImapFlow } from "imapflow"
+
+/** The settings without which no tool call can reach the mailbox. */
+export const REQUIRED_SETTINGS = [
+  "IMAP_HOST",
+  "IMAP_USERNAME",
+  "IMAP_PASSWORD",
+] as const
+
+type Env = Record<string, string | undefined>
+
+/** The required settings that are unset, empty or only whitespace. */
+export function missingSettings(env: Env): string[] {
+  return REQUIRED_SETTINGS.filter((name) => !env[name]?.trim())
+}
+
+/** "A", "A and B", "A, B and C". */
+const listNames = (names: string[]): string =>
+  names.length < 2
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+
+const areNotSet = (missing: string[]): string =>
+  `${listNames(missing)} ${missing.length === 1 ? "is" : "are"} not set`
+
+/** The error every tool call returns while `missing` is not empty. */
+export const setupErrorText = (missing: string[]): string =>
+  `imap-mcp is not set up: ${areNotSet(missing)}, so it cannot reach the mailbox. Nothing was read or changed. Set ${missing.length === 1 ? "it" : "them"} in this server's environment in the MCP client's config, or in a .env file, then restart the server. IMAP_PORT (default 993) and IMAP_USE_SSL are optional.`
+
+/** The line logged on stderr once the server is up. */
+export function startLine(level: string, missing: string[]): string {
+  const line = `imap-mcp started with access level ${level}`
+  return missing.length
+    ? `${line}; ${areNotSet(missing)}, so every tool call fails until ${missing.length === 1 ? "it is" : "they are"} set`
+    : line
+}
+
+/**
+ * The client factory every tool connects with: a new client per call, built
+ * from `env`, or the setup error while a required setting is missing.
+ */
+export function clientFactory(env: Env): () => ImapFlow {
+  const missing = missingSettings(env)
+  const config = {
+    host: env.IMAP_HOST || "",
+    port: parseInt(env.IMAP_PORT || "993"),
+    secure: env.IMAP_USE_SSL === "true",
+    auth: {
+      user: env.IMAP_USERNAME || "",
+      pass: env.IMAP_PASSWORD || "",
+    },
+    // Verify the server certificate unless the user explicitly opts out,
+    // for a server with a self-signed or otherwise untrusted certificate.
+    tls: {
+      rejectUnauthorized: env.IMAP_TLS_REJECT_UNAUTHORIZED !== "false",
+    },
+    // Like the imap package, never upgrade a non-SSL connection with STARTTLS.
+    doSTARTTLS: false,
+    // imapflow logs to stdout by default, which carries the MCP protocol.
+    logger: false as const,
+  }
+  return () => {
+    if (missing.length) throw new Error(setupErrorText(missing))
+    return new ImapFlow(config)
+  }
+}

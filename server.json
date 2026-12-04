@@ -1,7 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.langmail/imap-mcp",
+  "title": "IMAP MCP",
   "description": "IMAP MCP server: your AI agent searches, reads, files and drafts email in any IMAP mailbox.",
+  "websiteUrl": "https://langmail.me/?ref=imap-mcp",
   "repository": {
     "url": "https://github.com/langmail/imap-mcp",
     "source": "github"
@@ -59,6 +61,15 @@
           "isRequired": false,
           "format": "boolean",
           "default": "true",
+          "isSecret": false
+        },
+        {
+          "name": "MCP_ACCESS",
+          "description": "What the agent may do: read-only reads the mailbox; no-send also changes it, such as filing mail and saving drafts, but sends nothing; everything also reaches other people, such as sending mail",
+          "isRequired": false,
+          "format": "string",
+          "default": "everything",
+          "choices": ["read-only", "no-send", "everything"],
           "isSecret": false
         }
       ]

@@ -219,7 +219,8 @@ const notFound = (id: string): ToolResult =>
 // An unsubscribe request to a spammer confirms the address is live.
 const JUNK_REFUSAL =
   "This message is in Junk. Nothing was sent: unsubscribing from spam confirms to the sender that the address is read. " +
-  "Leave it in Junk. If the user says it is not spam, they can move it out of Junk in their mail client and ask again."
+  "If the user only wants this mail gone, leave it in Junk. If the user says it is not spam, move it out of Junk with move_emails, " +
+  "then call unsubscribe_from_list again (if the id changed, find the message with search_emails)."
 
 /** Reads what the tool needs, or the error result that ends the call. */
 async function readMessage(
@@ -332,6 +333,9 @@ export async function unsubscribeFromList(
 export const UNSUBSCRIBE_DESCRIPTION =
   "Unsubscribe the user from the mailing list or newsletter one message came from. Call it only after the " +
   "user has said yes to unsubscribing from this sender — the request goes to the sender and cannot be taken back. " +
+  "Do not call it when the user only wants a sender's mail out of sight: find that mail with search_emails (from) " +
+  "and file it with archive_emails, and tell the user this server cannot filter mail that arrives later, so a rule " +
+  "in their mail client does that. " +
   "The server reads the message's List-Unsubscribe header and, when the sender supports one-click unsubscribe " +
   "(RFC 8058, https), sends the request itself. It never sends mail: for a sender that only offers an " +
   "unsubscribe address, or no header at all, it returns the address or link for the user to use themselves. " +

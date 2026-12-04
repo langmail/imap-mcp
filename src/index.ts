@@ -3,11 +3,11 @@
 import { realpathSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import "dotenv/config"
-import { ImapFlow } from "imapflow"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 
 import { parseAccess, restrictToAccess } from "./access.js"
+import { clientFactory, missingSettings, startLine } from "./config.js"
 import { buildInstructions } from "./instructions.js"
 import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
@@ -34,26 +34,8 @@ export async function main() {
   )
   restrictToAccess(server, access.level)
 
-  const imapConfig = {
-    host: process.env.IMAP_HOST || "",
-    port: parseInt(process.env.IMAP_PORT || "993"),
-    secure: process.env.IMAP_USE_SSL === "true",
-    auth: {
-      user: process.env.IMAP_USERNAME || "",
-      pass: process.env.IMAP_PASSWORD || "",
-    },
-    // Verify the server certificate unless the user explicitly opts out,
-    // for a server with a self-signed or otherwise untrusted certificate.
-    tls: {
-      rejectUnauthorized: process.env.IMAP_TLS_REJECT_UNAUTHORIZED !== "false",
-    },
-    // Like the imap package, never upgrade a non-SSL connection with STARTTLS.
-    doSTARTTLS: false,
-    // imapflow logs to stdout by default, which carries the MCP protocol.
-    logger: false as const,
-  }
-
-  const createClient = () => new ImapFlow(imapConfig)
+  const missing = missingSettings(process.env)
+  const createClient = clientFactory(process.env)
   registerCreateDraft(createClient, server)
   registerSearchEmails(createClient, server)
   registerGetEmail(createClient, server)
@@ -68,7 +50,7 @@ export async function main() {
   const transport = new StdioServerTransport()
   await server.connect(transport)
   // stdout is the MCP transport, so the log goes to stderr.
-  console.error(`imap-mcp started with access level ${access.level}`)
+  console.error(startLine(access.level, missing))
 }
 
 /**

@@ -277,7 +277,7 @@ Access level: `everything`.
 
 Unsubscribes the user from the mailing list or newsletter one message came from. It reads the message's `List-Unsubscribe` header and, when the sender supports one-click unsubscribe over HTTPS (RFC 8058), sends that request itself. It never sends mail and needs no SMTP settings: for a sender that offers only a `mailto:` address or a plain link, or no header at all, it returns the address (with subject and body) or the link, or an unsubscribe link from the message body, for the user to use themselves.
 
-The result says whether the sender accepted the request, with the HTTP status and a short excerpt of the response; an accepted request does not prove the subscription has ended. It names the address the copy was delivered to and warns when the link looks like "unsubscribe from all". A message in Junk is refused. A link to a private, loopback or link-local address is refused, and redirects are followed only over HTTPS to public addresses, at most three.
+The result says whether the sender accepted the request, with the HTTP status and a short excerpt of the response; an accepted request does not prove the subscription has ended. It names the address the copy was delivered to and warns when the link looks like "unsubscribe from all". A message in Junk is refused; the refusal tells the agent to leave it there, or, if the user says it is not spam, to move it out with `move_emails` and call again. A link to a private, loopback or link-local address is refused, and redirects are followed only over HTTPS to public addresses, at most three.
 
 **Parameters:**
 
