@@ -238,6 +238,8 @@ describe("unsubscribeFromList", () => {
     expect(calls).toEqual([])
     expect(result.isError).toBe(true)
     expect(text(result)).toContain("This message is in Junk. Nothing was sent")
+    expect(text(result)).toContain("move_emails")
+    expect(text(result)).not.toContain("mail client")
   })
 
   test("a notification needs confirmNotification", async () => {
@@ -316,5 +318,7 @@ describe("registerUnsubscribeFromList", () => {
     })
     expect(config.description).toBe(UNSUBSCRIBE_DESCRIPTION)
     expect(UNSUBSCRIBE_DESCRIPTION).toContain("never sends mail")
+    expect(UNSUBSCRIBE_DESCRIPTION).toContain("search_emails (from)")
+    expect(UNSUBSCRIBE_DESCRIPTION).toContain("archive_emails")
   })
 })
