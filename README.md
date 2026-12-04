@@ -75,11 +75,11 @@ node dist/index.js
 
 `--access` or `MCP_ACCESS` sets what the agent may do through imap-mcp. The flag wins when both are set; changing the level needs a restart of the server.
 
-| Level                  | The agent may                                                   | Tools                                                      |
-| ---------------------- | --------------------------------------------------------------- | ---------------------------------------------------------- |
-| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`                 |
-| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `create_draft` |
-| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `create_draft` |
+| Level                  | The agent may                                                   | Tools                                                                               |
+| ---------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`                                          |
+| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `create_draft`                          |
+| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `create_draft`, `unsubscribe_from_list` |
 
 A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. An unknown value stops the server at start with exit code 2. The level is logged on stderr at start.
 
@@ -182,6 +182,27 @@ Creates a draft email message and saves it to the IMAP server's drafts folder.
 ```
 
 The tool saves the draft to the folder your server marks as the drafts folder (the `\Drafts` special-use attribute, RFC 6154), such as `[Gmail]/Drafts` on Gmail. If the server marks no folder that way, it tries `INBOX.Drafts`, then `Drafts`.
+
+### `unsubscribe_from_list`
+
+Access level: `everything`.
+
+Unsubscribes the user from the mailing list or newsletter one message came from. It reads the message's `List-Unsubscribe` header and, when the sender supports one-click unsubscribe over HTTPS (RFC 8058), sends that request itself. It never sends mail and needs no SMTP settings: for a sender that offers only a `mailto:` address or a plain link, or no header at all, it returns the address (with subject and body) or the link, or an unsubscribe link from the message body, for the user to use themselves.
+
+The result says whether the sender accepted the request, with the HTTP status and a short excerpt of the response; an accepted request does not prove the subscription has ended. It names the address the copy was delivered to and warns when the link looks like "unsubscribe from all". A message in Junk is refused. A link to a private, loopback or link-local address is refused, and redirects are followed only over HTTPS to public addresses, at most three.
+
+**Parameters:**
+
+- `id` (string, required): The message id from `search_emails` or `get_thread`
+- `confirmNotification` (boolean, optional): For a message tagged `notification` (the `$label:notification` keyword), `true` once the user has confirmed that muting what the link covers is what they want. A tagged message is refused without it; for other messages it changes nothing.
+
+**Example:**
+
+```json
+{
+  "id": "e.1784212345678901234"
+}
+```
 
 ## License
 

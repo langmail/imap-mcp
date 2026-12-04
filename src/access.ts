@@ -38,6 +38,7 @@ export const TOOL_ACCESS: Record<string, AccessLevel> = {
   get_email: "read-only",
   get_thread: "read-only",
   search_emails: "read-only",
+  unsubscribe_from_list: "everything",
 }
 
 const NAMES: Record<AccessLevel, string> = {
