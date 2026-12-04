@@ -72,6 +72,12 @@ npx tsc
 node dist/index.js
 ```
 
+## TLS certificates
+
+With `IMAP_USE_SSL` set to `true`, imap-mcp checks that the server's certificate is valid for `IMAP_HOST` and refuses to connect, before sending your password, when it is not. This check is on by default.
+
+If your server uses a self-signed or otherwise untrusted certificate, set `IMAP_TLS_REJECT_UNAUTHORIZED` to exactly `false` to turn the check off. With the check off, imap-mcp cannot tell your server from another one, so use it only on a network you trust.
+
 ## Access levels
 
 `--access` or `MCP_ACCESS` sets what the agent may do through imap-mcp. The flag wins when both are set; changing the level needs a restart of the server.

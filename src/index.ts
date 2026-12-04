@@ -42,7 +42,11 @@ export async function main() {
       user: process.env.IMAP_USERNAME || "",
       pass: process.env.IMAP_PASSWORD || "",
     },
-    tls: { rejectUnauthorized: false },
+    // Verify the server certificate unless the user explicitly opts out,
+    // for a server with a self-signed or otherwise untrusted certificate.
+    tls: {
+      rejectUnauthorized: process.env.IMAP_TLS_REJECT_UNAUTHORIZED !== "false",
+    },
     // Like the imap package, never upgrade a non-SSL connection with STARTTLS.
     doSTARTTLS: false,
     // imapflow logs to stdout by default, which carries the MCP protocol.

@@ -74,11 +74,13 @@ describe("main", () => {
     process.env.IMAP_HOST = "imap.example.com"
     process.env.IMAP_PORT = "993"
     process.env.IMAP_USE_SSL = "true"
+    delete process.env.IMAP_TLS_REJECT_UNAUTHORIZED
   })
 
   afterEach(() => {
     process.argv = argv
     delete process.env.MCP_ACCESS
+    delete process.env.IMAP_TLS_REJECT_UNAUTHORIZED
     vi.restoreAllMocks()
   })
 
@@ -136,7 +138,7 @@ describe("main", () => {
       port: 993,
       secure: true,
       auth: { user: "test@example.com", pass: "testpass" },
-      tls: { rejectUnauthorized: false },
+      tls: { rejectUnauthorized: true },
       doSTARTTLS: false,
       logger: false,
     })
@@ -144,6 +146,18 @@ describe("main", () => {
     // Verify transport was created and server connected
     expect(StdioServerTransport).toHaveBeenCalled()
     expect(mockServer.connect).toHaveBeenCalledWith(mockTransport)
+  })
+
+  it("accepts an untrusted certificate only when told to", async () => {
+    mockServer()
+    process.env.IMAP_TLS_REJECT_UNAUTHORIZED = "false"
+    const { main } = await import("./index.js")
+    await main()
+    const createClient = vi.mocked(registerCreateDraft).mock.calls[0][0]
+    createClient()
+    expect(ImapFlow).toHaveBeenCalledWith(
+      expect.objectContaining({ tls: { rejectUnauthorized: false } }),
+    )
   })
 
   it("defaults to everything and logs the level on stderr", async () => {
