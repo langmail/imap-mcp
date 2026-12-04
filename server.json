@@ -52,6 +52,14 @@
           "format": "boolean",
           "default": "false",
           "isSecret": false
+        },
+        {
+          "name": "IMAP_TLS_REJECT_UNAUTHORIZED",
+          "description": "Set to false to accept a server certificate that is self-signed or not valid for IMAP_HOST",
+          "isRequired": false,
+          "format": "boolean",
+          "default": "true",
+          "isSecret": false
         }
       ]
     }
