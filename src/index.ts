@@ -11,6 +11,7 @@ import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
 import { registerGetThread } from "./tools/get-thread.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
+import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 
 export async function main() {
   const access = parseAccess(process.argv.slice(2), process.env)
@@ -47,6 +48,7 @@ export async function main() {
   registerSearchEmails(createClient, server)
   registerGetEmail(createClient, server)
   registerGetThread(createClient, server)
+  registerUnsubscribeFromList(createClient, server)
 
   // Start receiving messages on stdin and sending messages on stdout
   const transport = new StdioServerTransport()
