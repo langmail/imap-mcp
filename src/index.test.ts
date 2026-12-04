@@ -174,6 +174,24 @@ describe("main", () => {
     )
   })
 
+  it("starts without a mailbox, naming the missing settings on stderr", async () => {
+    const server = mockServer()
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {})
+    delete process.env.IMAP_HOST
+    process.env.IMAP_PASSWORD = " "
+    const { main } = await import("./index.js")
+    await main()
+    expect(server.connect).toHaveBeenCalled()
+    expect(stderr).toHaveBeenCalledWith(
+      "imap-mcp started with access level everything; IMAP_HOST and IMAP_PASSWORD are not set, so every tool call fails until they are set",
+    )
+    const createClient = vi.mocked(registerCreateDraft).mock.calls[0][0]
+    expect(() => createClient()).toThrow(
+      "imap-mcp is not set up: IMAP_HOST and IMAP_PASSWORD are not set",
+    )
+    expect(ImapFlow).not.toHaveBeenCalled()
+  })
+
   it("takes the --access flag over MCP_ACCESS", async () => {
     mockServer()
     vi.spyOn(console, "error").mockImplementation(() => {})
