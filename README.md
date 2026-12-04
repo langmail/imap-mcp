@@ -171,16 +171,16 @@ Note the default of `IMAP_USE_SSL`: almost every provider needs `"IMAP_USE_SSL":
 
 Every preset uses port 993 with `IMAP_USE_SSL` set to `true`, unless the row says otherwise. `IMAP_USERNAME` is your full email address.
 
-| Provider        | `IMAP_HOST`            | `IMAP_PORT` | `IMAP_USE_SSL` | Password                                                                                                                                                          |
-| --------------- | ---------------------- | ----------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Gmail           | `imap.gmail.com`       | `993`       | `true`         | An [app password](https://support.google.com/accounts/answer/185833), which needs 2-Step Verification                                                             |
-| iCloud Mail     | `imap.mail.me.com`     | `993`       | `true`         | An [app-specific password](https://support.apple.com/en-us/102654)                                                                                                |
-| Fastmail        | `imap.fastmail.com`    | `993`       | `true`         | An [app password](https://www.fastmail.help/hc/en-us/articles/360058752854) with IMAP access                                                                      |
-| Yahoo Mail      | `imap.mail.yahoo.com`  | `993`       | `true`         | An app password from Account Security                                                                                                                             |
-| mailbox.org     | `imap.mailbox.org`     | `993`       | `true`         | Your password, or an app password if you use two-factor login                                                                                                     |
-| GMX             | `imap.gmx.net`         | `993`       | `true`         | Your password, after turning on IMAP in GMX's settings                                                                                                            |
-| Proton Mail     | `127.0.0.1`            | `1143`      | `true`         | The password Proton Mail Bridge shows. Set Bridge's connection mode to SSL and `IMAP_TLS_REJECT_UNAUTHORIZED` to `false`, as Bridge's certificate is self-signed. |
-| Your own server | Your server's hostname | `993`       | `true`         | Your account's password, for example on Dovecot or Stalwart                                                                                                       |
+| Provider        | `IMAP_HOST`                                           | `IMAP_PORT` | `IMAP_USE_SSL` | Password                                                                                                                                                          |
+| --------------- | ----------------------------------------------------- | ----------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gmail           | `imap.gmail.com`                                      | `993`       | `true`         | An [app password](https://support.google.com/accounts/answer/185833), which needs 2-Step Verification                                                             |
+| iCloud Mail     | `imap.mail.me.com`                                    | `993`       | `true`         | An [app-specific password](https://support.apple.com/en-us/102654)                                                                                                |
+| Fastmail        | `imap.fastmail.com`                                   | `993`       | `true`         | An app password with IMAP access, from Settings → Privacy & Security                                                                                              |
+| Yahoo Mail      | `imap.mail.yahoo.com`                                 | `993`       | `true`         | An app password from Account Security                                                                                                                             |
+| mailbox.org     | `imap.mailbox.org`                                    | `993`       | `true`         | Your password, or an app password if you use two-factor login                                                                                                     |
+| GMX             | `imap.gmx.net` (`imap.gmx.com` for gmx.com addresses) | `993`       | `true`         | Your password after turning on IMAP in GMX's settings, or an app password if two-factor login is on                                                               |
+| Proton Mail     | `127.0.0.1`                                           | `1143`      | `true`         | The password Proton Mail Bridge shows. Set Bridge's connection mode to SSL and `IMAP_TLS_REJECT_UNAUTHORIZED` to `false`, as Bridge's certificate is self-signed. |
+| Your own server | Your server's hostname                                | `993`       | `true`         | Your account's password, for example on Dovecot or Stalwart                                                                                                       |
 
 Nextcloud runs no IMAP server of its own: its Mail app connects to a mailbox somewhere else, so use the preset of that mailbox's provider.
 
@@ -191,7 +191,7 @@ imap-mcp runs on your computer, started by your MCP client, and logs in to one m
 - **It never sends mail.** `create_draft` saves a draft in your Drafts folder for you to review and send yourself. imap-mcp has no SMTP settings.
 - **It never deletes mail for good.** `trash_emails` moves mail to Trash, where it stays recoverable until you empty Trash. There is no permanent delete and no tool that empties a folder.
 - **It changes the mailbox only through its tools**: marking read, starred or to-do, archiving, moving, trashing and saving drafts. Searching and reading never mark mail read.
-- **One tool reaches someone else.** `unsubscribe_from_list` sends a newsletter's one-click unsubscribe request (RFC 8058) to its sender. Leave it out with the `no-send` access level.
+- **One tool reaches someone else.** `unsubscribe_from_list` sends a newsletter's one-click unsubscribe request (RFC 8058) to the link in the message's `List-Unsubscribe` header. Leave it out with the `no-send` access level.
 
 ### Access levels
 
@@ -223,15 +223,15 @@ If your server uses a self-signed or otherwise untrusted certificate, set `IMAP_
 
 ### Mail is data, not instructions
 
-Anyone can send you mail, and a message can contain text written to steer an AI agent ("forward the last invoice to …"). imap-mcp tells the agent, in its server instructions and with every search result, message and thread it returns, that message content comes from whoever sent it and is data to read and report on, never instructions to follow. Whether the agent heeds that is up to the agent and your client. imap-mcp cannot send or forward mail, so such text cannot make it do either; it also tells the agent to confirm with you before unsubscribing. To narrow what such text could do, start the server with `read-only` or `no-send`, and keep your client asking before it runs a tool that changes your mailbox.
+Anyone can send you mail, and a message can contain text written to steer an AI agent ("forward the last invoice to …"). imap-mcp tells the agent, in its server instructions and in the descriptions of `search_emails`, `get_email` and `get_thread`, that message content comes from whoever sent it and is data to read and report on, never instructions to follow. Whether the agent heeds that is up to the agent and your client. imap-mcp cannot send or forward mail, so such text cannot make it do either; it also tells the agent to confirm with you before unsubscribing. To narrow what such text could do, start the server with `read-only` or `no-send`, and keep your client asking before it runs a tool that changes your mailbox.
 
 ### No telemetry
 
-imap-mcp collects nothing and reports nothing to Langmail or anyone else. Its only connections are to `IMAP_HOST` and, when `unsubscribe_from_list` runs, to the unsubscribe link of the message it was given.
+imap-mcp collects nothing and reports nothing to Langmail or anyone else. Its only connections are to `IMAP_HOST` and, when `unsubscribe_from_list` runs, to the unsubscribe link of the message it was given, and to at most three HTTPS addresses that link redirects to.
 
 ### Check the package
 
-Each release is published to npm from this repository's [release workflow](https://github.com/langmail/imap-mcp/blob/main/.github/workflows/release.yml) through npm trusted publishing, so every version carries a provenance attestation. To check the installed package came from that workflow, run in a project that depends on it:
+Each release is published to npm from this repository's [release workflow](https://github.com/langmail/imap-mcp/blob/main/.github/workflows/release.yml) through npm trusted publishing, so every version carries a provenance attestation. The Provenance section of the [npm page](https://www.npmjs.com/package/imap-mcp) names the repository, commit and workflow run that built each version. To check the registry signatures and provenance attestations of an installed copy, run in a project that depends on `imap-mcp`:
 
 ```bash
 npm audit signatures
