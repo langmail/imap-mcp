@@ -11,7 +11,7 @@
 
 <p align="center">
   <b>An MCP server that lets your AI agent search, read and draft email in any IMAP mailbox.</b><br>
-  Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, and saves drafts for you to review and send with <code>create_draft</code>. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
+  Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, files them with <code>archive_emails</code>, <code>move_emails</code> and <code>trash_emails</code>, marks them with <code>mark_emails</code>, and saves drafts for you to review and send with <code>create_draft</code>. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
 </p>
 
 <p align="center">
@@ -76,11 +76,11 @@ node dist/index.js
 
 `--access` or `MCP_ACCESS` sets what the agent may do through imap-mcp. The flag wins when both are set; changing the level needs a restart of the server.
 
-| Level                  | The agent may                                                   | Tools                                                                               |
-| ---------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`                                          |
-| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `create_draft`                          |
-| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `create_draft`, `unsubscribe_from_list` |
+| Level                  | The agent may                                                   | Tools                                                                                                                                               |
+| ---------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`                                                                                                          |
+| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`                          |
+| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `unsubscribe_from_list` |
 
 A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. An unknown value stops the server at start with exit code 2. The level is logged on stderr at start.
 
@@ -157,6 +157,87 @@ Lists every message of a message's conversation, oldest first, in every folder, 
   "id": "e.1784212345678901234"
 }
 ```
+
+### `mark_emails`
+
+Access level: `no-send`.
+
+Sets or clears read, to-do and starred on one or more messages. Read is the `\Seen` flag, starred `\Flagged`, and to-do the `$label:todo` keyword [Langmail](https://langmail.me/?ref=imap-mcp) sets, so both see the same to-dos; a server that keeps no custom keywords cannot store the to-do. A flag left out stays as it was, and nothing moves. Reports how many messages changed and names each id it could not change; re-running it changes nothing.
+
+**Parameters** (at least one flag is required):
+
+- `ids` (string array, required): 1–50 message ids from `search_emails` or `get_thread`
+- `read` (boolean, optional): `true` marks read, `false` unread
+- `starred` (boolean, optional): `true` stars, `false` removes the star
+- `todo` (boolean, optional): `true` flags as a to-do, `false` clears it
+
+**Example:**
+
+```json
+{
+  "ids": ["e.1784212345678901234"],
+  "read": true,
+  "todo": false
+}
+```
+
+### `archive_emails`
+
+Access level: `no-send`.
+
+Takes messages out of the Inbox, Junk and Trash and into the folder your server marks as Archive (RFC 6154); other folders they are in, such as Sent, stay as they are. On Gmail, which has no Archive folder, the message leaves the Inbox and stays in All Mail. Without an Archive folder the tool says so and creates none. Read state and flags are kept. Reports how many messages it archived and names each id it could not archive; re-running it changes nothing.
+
+**Parameters:**
+
+- `ids` (string array, required): 1–50 message ids from `search_emails` or `get_thread`
+
+**Example:**
+
+```json
+{
+  "ids": ["e.1784212345678901234"]
+}
+```
+
+### `move_emails`
+
+Access level: `no-send`.
+
+Moves messages into a folder, out of every folder they were in (on Gmail they also stay in All Mail). The folder is named like the `mailbox` filter of `search_emails`; a folder that does not exist is an error that lists the folders there are, and nothing is created. Trash is refused: use `trash_emails`. Read state and flags are kept. Reports how many messages moved and names each id it could not move; re-running it changes nothing.
+
+**Parameters:**
+
+- `ids` (string array, required): 1–50 message ids from `search_emails` or `get_thread`
+- `mailbox` (string, required): The destination folder, such as `Projects` or `Inbox`
+
+**Example:**
+
+```json
+{
+  "ids": ["e.1784212345678901234"],
+  "mailbox": "Projects"
+}
+```
+
+### `trash_emails`
+
+Access level: `no-send`. Annotated as destructive, so clients may ask before running it.
+
+Moves messages into the folder your server marks as Trash (RFC 6154), where they stay recoverable until Trash is emptied. There is no permanent delete. Reports how many messages it trashed and names each id it could not trash; re-running it changes nothing.
+
+**Parameters:**
+
+- `ids` (string array, required): 1–50 message ids from `search_emails` or `get_thread`
+
+**Example:**
+
+```json
+{
+  "ids": ["e.1784212345678901234"]
+}
+```
+
+On servers without MOVE (RFC 6851), the three moving tools copy each message, mark it `\Deleted` and expunge only those messages by UID (UIDPLUS, RFC 4315). A server with neither leaves a folder alone that holds other deleted messages, and the tool names those ids. On servers without a stable message id, a moved message gets a new id: search again before acting on it.
 
 ### `create_draft`
 

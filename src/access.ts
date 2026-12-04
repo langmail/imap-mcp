@@ -34,10 +34,14 @@ const DEFAULT_ACCESS: AccessLevel = "everything"
 // The level of every tool. Registering a tool that has none here fails, so
 // every test that builds the server fails until it gets one.
 export const TOOL_ACCESS: Record<string, AccessLevel> = {
+  archive_emails: "no-send",
   create_draft: "no-send",
   get_email: "read-only",
   get_thread: "read-only",
+  mark_emails: "no-send",
+  move_emails: "no-send",
   search_emails: "read-only",
+  trash_emails: "no-send",
   unsubscribe_from_list: "everything",
 }
 
@@ -50,7 +54,7 @@ const NAMES: Record<AccessLevel, string> = {
 const ALLOWS: Record<AccessLevel, string> = {
   everything: "",
   "no-send":
-    ", which lets it change the mailbox, such as saving drafts, but not send mail or reach anyone else",
+    ", which lets it change the mailbox, such as filing mail and saving drafts, but not send mail or reach anyone else",
   "read-only":
     ", which lets it read the mailbox but not change or send anything",
 }

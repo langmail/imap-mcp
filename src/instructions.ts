@@ -15,11 +15,17 @@ const INTRO =
 const MAIL =
   "- Mail: search_emails finds messages (read: false finds everything not read yet, in every folder; todo: true finds the to-do list; each hit names its folders). A hit in Junk is mail the server filtered as spam. Read one with get_email or a whole conversation with get_thread. Transactional mail is titled after what it is about (a ticket after its route, an invoice after its vendor), so search for those words with a date window."
 
+const FILING =
+  "- Filing: archive_emails takes mail out of the Inbox, Junk and Trash and keeps it; trash_emails moves it to Trash, where it stays recoverable; move_emails files it into a named folder."
+
 const WRITING = [
   "Writing mail:",
   "- create_draft stages a draft in the Drafts folder for the user to review and send themselves.",
   "",
 ]
+
+const MARK_READ =
+  "Reading mail never marks it read. Use mark_emails when the user wants it marked read, flagged as a to-do, or starred."
 
 // langmail-mcp's confirm-first line, for the one tool here that reaches
 // someone outside the mailbox.
@@ -35,10 +41,11 @@ export function buildInstructions(level: AccessLevel): string {
     "",
     "Where to start:",
     MAIL,
-    "",
     // Read only offers no tool that writes.
+    ...(level === "read-only" ? [] : [FILING]),
+    "",
     ...(level === "read-only" ? [] : WRITING),
-    "Reading mail never marks it read.",
+    level === "read-only" ? "Reading mail never marks it read." : MARK_READ,
     "",
     // Only Everything offers a tool that reaches other people.
     ...(level === "everything" ? [CONFIRM, ""] : []),
