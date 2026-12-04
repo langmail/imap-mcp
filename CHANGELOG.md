@@ -1,3 +1,10 @@
+# [1.5.0](https://github.com/langmail/imap-mcp/compare/v1.4.0...v1.5.0) (2026-12-04)
+
+
+### Features
+
+* archive, move, trash and mark mail with four new tools ([#73](https://github.com/langmail/imap-mcp/issues/73)) ([5655580](https://github.com/langmail/imap-mcp/commit/5655580852d337be3ec61378f61780b4185ad1d8)), closes [#45](https://github.com/langmail/imap-mcp/issues/45)
+
 # [1.4.0](https://github.com/langmail/imap-mcp/compare/v1.3.0...v1.4.0) (2026-12-04)
 
 
