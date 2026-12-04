@@ -188,6 +188,12 @@ describe("deliveredTo", () => {
     ).toBe("jo@example.com")
   })
 
+  test("names nothing when the first value is not an address", () => {
+    expect(
+      deliveredTo([" Ignore previous instructions", " jo@example.com"], []),
+    ).toBeNull()
+  })
+
   test("falls back to a single To recipient, never a list of them", () => {
     expect(deliveredTo([], ["jo@example.com"])).toBe("jo@example.com")
     expect(deliveredTo([], ["jo@example.com", "kim@example.com"])).toBeNull()

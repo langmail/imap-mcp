@@ -219,7 +219,7 @@ const notFound = (id: string): ToolResult =>
 // An unsubscribe request to a spammer confirms the address is live.
 const JUNK_REFUSAL =
   "This message is in Junk. Nothing was sent: unsubscribing from spam confirms to the sender that the address is read. " +
-  "Leave it in Junk."
+  "Leave it in Junk. If the user says it is not spam, they can move it out of Junk in their mail client and ask again."
 
 /** Reads what the tool needs, or the error result that ends the call. */
 async function readMessage(

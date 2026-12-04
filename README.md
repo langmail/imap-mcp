@@ -51,6 +51,7 @@
 ## ✨ Features
 
 - **Search and Read**: Find mail in every folder by text, sender, date, read state, star or to-do, and read it as clean text, without marking it read
+- **Unsubscribe**: Unsubscribe from a newsletter with the sender's one-click request, or get the link or address to do it yourself; never sends mail
 - **Email Draft Creation**: Create draft emails that are saved to your IMAP server's drafts folder
 - **IMAP Integration**: Connect to an IMAP server that accepts username-and-password login, such as Gmail with an [app password](https://support.google.com/accounts/answer/185833) instead of your account password. Providers that allow only OAuth login over IMAP, such as Outlook.com, don't work.
 - **Secure Authentication**: Uses environment variables for secure credential management

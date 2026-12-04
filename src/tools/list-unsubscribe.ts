@@ -184,15 +184,19 @@ export const footerLink = (texts: string[]): string | null => {
   return null
 }
 
+const ADDRESS_RE = /^[^\s@<>]+@[^\s@<>]+$/u
+
 // Delivered-To headers are prepended at each delivery hop, so the first one
 // is the user's own mailbox; forwarded mail carries older hops below it.
 export const deliveredTo = (
   deliveredToValues: string[],
   to: string[],
 ): string | null => {
-  const first = deliveredToValues.find((v) => v.trim())
+  // The receiving server writes it, but a server that doesn't leaves the
+  // sender's own value first: name it only when it looks like an address.
+  const first = deliveredToValues.find((v) => v.trim())?.trim()
   if (first) {
-    return first.trim()
+    return ADDRESS_RE.test(first) ? first : null
   }
   // Without the header, a single To recipient is the best guess; a list of
   // them would name other people's addresses as the user's.

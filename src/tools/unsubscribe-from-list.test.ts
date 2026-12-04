@@ -53,14 +53,14 @@ const setup = (
       { createClient, sendHop },
       { id: encodeMessageId({ kind: "stable", emailId: "m1" }), ...args },
     )
-  return { calls, client, run, folders }
+  return { calls, client, run, folders, sendHop }
 }
 
 const text = (r: { content: { text: string }[] }) => r.content[0].text
 
 describe("unsubscribeFromList", () => {
   test("POSTs one-click and reports an accepted request, never 'unsubscribed'", async () => {
-    const { calls, run, client } = setup(message(), {
+    const { calls, run, client, sendHop } = setup(message(), {
       "https://news.example.com/unsubscribe?t=secret": {
         body: `<html><body><h1>Done</h1>${"x".repeat(500)}</body></html>`,
         location: null,
@@ -82,9 +82,11 @@ describe("unsubscribeFromList", () => {
     expect(out).toContain("does not prove the subscription has ended")
     expect(out).toContain("This copy was delivered to jo@example.com.")
     expect(out).not.toMatch(/\bunsubscribed\b/i)
-    // Read in a folder opened read-only, and the session closed before the POST.
+    // The IMAP session is closed before the POST goes out.
     expect(client.mailboxOpen).toHaveBeenCalledWith("INBOX", { readOnly: true })
-    expect(client.logout).toHaveBeenCalled()
+    expect(client.logout.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(sendHop).mock.invocationCallOrder[0],
+    )
   })
 
   test("a non-2xx answer is an error with the link and address for the user", async () => {
