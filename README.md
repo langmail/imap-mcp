@@ -10,7 +10,7 @@
 <h1 align="center">imap-mcp</h1>
 
 <p align="center">
-  <b>An MCP server that lets your AI agent search, read and draft email in any IMAP mailbox.</b><br>
+  <b>IMAP MCP server: your AI agent searches, reads, files and drafts email in any IMAP mailbox.</b><br>
   Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, files them with <code>archive_emails</code>, <code>move_emails</code> and <code>trash_emails</code>, marks them with <code>mark_emails</code>, and saves drafts for you to review and send with <code>create_draft</code>. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
 </p>
 
