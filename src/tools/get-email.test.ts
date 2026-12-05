@@ -84,10 +84,7 @@ const stable = encodeMessageId({ kind: "stable", emailId: "m1" })
 describe("get_email", () => {
   test("registers as a read-only tool named get_email", () => {
     const server = { registerTool: vi.fn() }
-    registerGetEmail(
-      fakeClient([]).createClient,
-      server as unknown as McpServer,
-    )
+    registerGetEmail(fakeClient([]).imap, server as unknown as McpServer)
     expect(server.registerTool).toHaveBeenCalledWith(
       "get_email",
       expect.objectContaining({ annotations: READ_ONLY }),
@@ -96,8 +93,8 @@ describe("get_email", () => {
   })
 
   test("reads a message by stable id: recipients, every folder, Markdown body, attachments", async () => {
-    const { client, createClient } = fakeClient(folders())
-    const result = await getEmail(createClient, stable)
+    const { client, imap } = fakeClient(folders())
+    const result = await getEmail(imap, stable)
     const out = result.content[0].text
 
     expect(out).toMatch(
@@ -121,7 +118,7 @@ describe("get_email", () => {
       uidValidity: "4",
       uid: 2,
     })
-    const { client: c, createClient: make } = fakeClient(folders())
+    const { client: c, imap: make } = fakeClient(folders())
     const out = (await getEmail(make, id)).content[0].text
     expect(out).toContain("Folders: Old")
     expect(out).toMatch(/\n\nPlain text body$/)
@@ -132,29 +129,29 @@ describe("get_email", () => {
   })
 
   test("a UID id from another UIDVALIDITY is not found", async () => {
-    const { createClient } = fakeClient(folders())
+    const { imap } = fakeClient(folders())
     const id = encodeMessageId({
       kind: "uid",
       path: "Old",
       uidValidity: "3",
       uid: 2,
     })
-    const result = await getEmail(createClient, id)
+    const result = await getEmail(imap, id)
     expect(result.isError).toBe(true)
     expect(result.content[0].text).toContain("Email not found")
   })
 
   test("an unknown or malformed id is an error", async () => {
-    const { createClient } = fakeClient(folders())
+    const { imap } = fakeClient(folders())
     expect(
       (
         await getEmail(
-          createClient,
+          imap,
           encodeMessageId({ kind: "stable", emailId: "nope" }),
         )
       ).isError,
     ).toBe(true)
-    const bad = await getEmail(createClient, "garbage")
+    const bad = await getEmail(imap, "garbage")
     expect(bad.isError).toBe(true)
     expect(bad.content[0].text).toContain("Not a message id")
   })

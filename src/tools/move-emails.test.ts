@@ -31,10 +31,7 @@ const subjects = (f: FakeFolder | undefined) =>
 describe("move_emails", () => {
   test("registers as an account write named move_emails", () => {
     const server = { registerTool: vi.fn() }
-    registerMoveEmails(
-      fakeClient([]).createClient,
-      server as unknown as McpServer,
-    )
+    registerMoveEmails(fakeClient([]).imap, server as unknown as McpServer)
     expect(server.registerTool).toHaveBeenCalledWith(
       "move_emails",
       expect.objectContaining({ annotations: ACCOUNT_WRITE }),
@@ -44,8 +41,8 @@ describe("move_emails", () => {
 
   test("moves every copy into the folder, keeping flags", async () => {
     const data = folders()
-    const { createClient } = fakeClient(data)
-    const result = await moveEmails(createClient, {
+    const { imap } = fakeClient(data)
+    const result = await moveEmails(imap, {
       ids: [stable("m1")],
       mailbox: "Projects",
     })
@@ -61,14 +58,14 @@ describe("move_emails", () => {
 
   test("a place name resolves to its folder, and a re-run changes nothing", async () => {
     const data = folders()
-    const { createClient } = fakeClient(data)
-    await moveEmails(createClient, { ids: [stable("m2")], mailbox: "Projects" })
-    const back = await moveEmails(createClient, {
+    const { imap } = fakeClient(data)
+    await moveEmails(imap, { ids: [stable("m2")], mailbox: "Projects" })
+    const back = await moveEmails(imap, {
       ids: [stable("m2")],
       mailbox: "inbox",
     })
     expect(back.content[0].text).toBe("Moved 1 message(s) to inbox.")
-    const again = await moveEmails(createClient, {
+    const again = await moveEmails(imap, {
       ids: [stable("m2")],
       mailbox: "inbox",
     })
@@ -84,8 +81,8 @@ describe("move_emails", () => {
 
   test("an unknown folder is an error listing the folders, and nothing is created", async () => {
     const data = folders()
-    const { client, createClient } = fakeClient(data)
-    const result = await moveEmails(createClient, {
+    const { client, imap } = fakeClient(data)
+    const result = await moveEmails(imap, {
       ids: [stable("m1")],
       mailbox: "Receipts",
     })
@@ -104,8 +101,8 @@ describe("move_emails", () => {
   test.each(["Trash", "trash", "Bin"])(
     "refuses %s as the destination",
     async (mailbox) => {
-      const { client, createClient } = fakeClient(folders())
-      const result = await moveEmails(createClient, {
+      const { client, imap } = fakeClient(folders())
+      const result = await moveEmails(imap, {
         ids: [stable("m1")],
         mailbox,
       })
@@ -131,8 +128,8 @@ describe("move_emails", () => {
       },
       { path: "Work", messages: [] },
     ]
-    const { client, createClient } = fakeClient(data)
-    const result = await moveEmails(createClient, {
+    const { client, imap } = fakeClient(data)
+    const result = await moveEmails(imap, {
       ids: [stable("g1")],
       mailbox: "Work",
     })
@@ -151,8 +148,8 @@ describe("move_emails", () => {
       },
       { path: "Work", messages: [msg(2, "g1")] },
     ]
-    const { client, createClient } = fakeClient(data)
-    const result = await moveEmails(createClient, {
+    const { client, imap } = fakeClient(data)
+    const result = await moveEmails(imap, {
       ids: [stable("g1")],
       mailbox: "Work",
     })
@@ -182,12 +179,8 @@ describe("move_emails", () => {
       },
       { path: "Work", messages: [] },
     ]
-    const { client, createClient } = fakeClient(data, [
-      "MOVE",
-      "UIDPLUS",
-      "X-GM-EXT-1",
-    ])
-    const result = await moveEmails(createClient, {
+    const { client, imap } = fakeClient(data, ["MOVE", "UIDPLUS", "X-GM-EXT-1"])
+    const result = await moveEmails(imap, {
       ids: [stable("g1")],
       mailbox: "Work",
     })

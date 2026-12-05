@@ -9,6 +9,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { parseAccess, restrictToAccess } from "./access.js"
 import { clientFactory, missingSettings, startLine } from "./config.js"
 import { buildInstructions } from "./instructions.js"
+import { sharedConnection } from "./tools/imap.js"
 import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
@@ -35,16 +36,19 @@ export async function main() {
   restrictToAccess(server, access.level)
 
   const missing = missingSettings(process.env)
-  const createClient = clientFactory(process.env)
-  registerCreateDraft(createClient, server)
-  registerSearchEmails(createClient, server)
-  registerGetEmail(createClient, server)
-  registerGetThread(createClient, server)
-  registerMarkEmails(createClient, server)
-  registerArchiveEmails(createClient, server)
-  registerMoveEmails(createClient, server)
-  registerTrashEmails(createClient, server)
-  registerUnsubscribeFromList(createClient, server)
+  // One IMAP connection for every tool call, logged out once the client
+  // closes stdin, so the open socket does not keep the process running.
+  const imap = sharedConnection(clientFactory(process.env))
+  process.stdin.on("end", () => void imap.close())
+  registerCreateDraft(imap, server)
+  registerSearchEmails(imap, server)
+  registerGetEmail(imap, server)
+  registerGetThread(imap, server)
+  registerMarkEmails(imap, server)
+  registerArchiveEmails(imap, server)
+  registerMoveEmails(imap, server)
+  registerTrashEmails(imap, server)
+  registerUnsubscribeFromList(imap, server)
 
   // Start receiving messages on stdin and sending messages on stdout
   const transport = new StdioServerTransport()
