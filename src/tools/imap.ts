@@ -1,4 +1,4 @@
-// Shared IMAP plumbing for the read tools: one connection per tool call,
+// Shared IMAP plumbing for the tools: the one connection they share,
 // folder names as the `mailbox` arguments accept them, the opaque message id
 // search_emails and get_thread hand out and get_email takes back, and the
 // hit listing search_emails and get_thread share.
@@ -74,26 +74,57 @@ export function errorMessage(err: unknown): string {
     : err.message
 }
 
-/** Connects, runs `fn` and logs out again, whatever `fn` does. */
-export async function withClient<T>(
-  createClient: () => ImapFlow,
-  fn: (client: ImapFlow) => Promise<T>,
-): Promise<T> {
-  const client = createClient()
-  // An unhandled "error" event would crash the server; the failing
-  // command rejects as well, so the tool call reports it.
-  client.on("error", () => {})
-  try {
-    await client.connect()
-  } catch (err) {
-    client.close()
-    throw new Error(`IMAP connection error: ${errorMessage(err)}`)
+/**
+ * Runs `fn` on the server's one IMAP connection. Calls run one at a time,
+ * because the selected folder belongs to the connection.
+ */
+export interface Imap {
+  <T>(fn: (client: ImapFlow) => Promise<T>): Promise<T>
+  /** Logs out, so the open socket does not keep the process alive. */
+  close(): Promise<void>
+}
+
+/**
+ * The connection every tool shares: opened on the first call, reused while
+ * it stays up, and opened again on the next call once it dropped or failed
+ * to open.
+ */
+export function sharedConnection(createClient: () => ImapFlow): Imap {
+  let current: ImapFlow | undefined
+  let queue: Promise<unknown> = Promise.resolve()
+
+  const connected = async (): Promise<ImapFlow> => {
+    if (current?.usable) return current
+    current?.close()
+    current = undefined
+    const client = createClient()
+    // An unhandled "error" event would crash the server; the failing
+    // command rejects as well, so the tool call reports it.
+    client.on("error", () => {})
+    try {
+      await client.connect()
+    } catch (err) {
+      client.close()
+      throw new Error(`IMAP connection error: ${errorMessage(err)}`)
+    }
+    current = client
+    return client
   }
-  try {
-    return await fn(client)
-  } finally {
-    await client.logout().catch(() => client.close())
+
+  const run = <T>(fn: (client: ImapFlow) => Promise<T>): Promise<T> => {
+    const result = queue.then(async () => fn(await connected()))
+    queue = result.catch(() => {})
+    return result
   }
+
+  const close = async () => {
+    await queue
+    const client = current
+    current = undefined
+    await client?.logout().catch(() => client.close())
+  }
+
+  return Object.assign(run, { close })
 }
 
 // --- folders ----------------------------------------------------------------

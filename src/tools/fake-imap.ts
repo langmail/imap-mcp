@@ -1,10 +1,12 @@
 // An in-memory stand-in for ImapFlow, for the tools' tests: folders holding
-// messages, and the SEARCH, FETCH, STORE and MOVE subset the tools use.
+// messages, and the SEARCH, FETCH, STORE, MOVE and APPEND subset the tools
+// use. `imap` is the shared connection over it, as the server builds one.
 // A message with `emailId` behaves as on a server with OBJECTID or Gmail.
 // Without MOVE in `capabilities`, a move is imapflow's fallback: COPY,
 // \Deleted, then UID EXPUNGE with UIDPLUS or else a plain EXPUNGE.
 
 import { vi } from "vitest"
+import { sharedConnection } from "./imap.js"
 import type {
   ImapFlow,
   ListResponse,
@@ -143,10 +145,18 @@ export function fakeClient(
   const client = {
     capabilities: new Map(capabilities.map((c) => [c, true])),
     commands,
+    /** imapflow's: true while connected, false once closed or logged out. */
+    usable: false,
     on: vi.fn(),
-    connect: vi.fn(async () => {}),
-    logout: vi.fn(async () => {}),
-    close: vi.fn(),
+    connect: vi.fn(async () => {
+      client.usable = true
+    }),
+    logout: vi.fn(async () => {
+      client.usable = false
+    }),
+    close: vi.fn(() => {
+      client.usable = false
+    }),
     list: vi.fn(async (): Promise<ListResponse[]> =>
       folders.map((f) => {
         const segments = f.path.split("/")
@@ -229,6 +239,23 @@ export function fakeClient(
       }
       return { path: source.path, destination }
     }),
+    append: vi.fn(async (path: string, content: string, flags?: string[]) => {
+      const dest = folders.find((f) => f.path === path)
+      if (!dest) throw new Error(`Mailbox doesn't exist: ${path}`)
+      commands.push(`APPEND ${path} (${(flags ?? []).join(" ")})`)
+      const uid = Math.max(0, ...dest.messages.map((m) => m.uid)) + 1
+      const subject = /^Subject: (.*)$/m.exec(content)?.[1] ?? ""
+      const from = /^From: (.*)$/m.exec(content)?.[1] ?? ""
+      dest.messages.push({
+        uid,
+        date: new Date().toISOString(),
+        subject: subject.trim(),
+        from: from.trim(),
+        flags: [...(flags ?? [])],
+        source: content,
+      })
+      return { destination: path, uid }
+    }),
     search: vi.fn(async (q: SearchObject) => {
       // imapflow refuses EMAILID without OBJECTID or Gmail's extension.
       const stable = ["OBJECTID", "X-GM-EXT-1"].some((c) =>
@@ -267,5 +294,6 @@ export function fakeClient(
       },
     ),
   }
-  return { client, createClient: () => client as unknown as ImapFlow }
+  const createClient = vi.fn(() => client as unknown as ImapFlow)
+  return { client, createClient, imap: sharedConnection(createClient) }
 }

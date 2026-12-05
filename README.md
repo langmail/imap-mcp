@@ -430,6 +430,8 @@ Creates a draft email message and saves it to the IMAP server's drafts folder.
 
 The tool saves the draft to the folder your server marks as the drafts folder (the `\Drafts` special-use attribute, RFC 6154), such as `[Gmail]/Drafts` on Gmail. If the server marks no folder that way, it tries `INBOX.Drafts`, then `Drafts`.
 
+The result confirms the recipient and ends with a `draftId: <id>` line. The id names this draft: the draft carries it as the keyword `$draftid:<id>`, so it stays with the draft and a keyword search of the Drafts folder finds the draft by it.
+
 ### `unsubscribe_from_list`
 
 Sends a request to the newsletter's sender. Access level: `everything`.
