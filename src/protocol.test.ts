@@ -96,7 +96,7 @@ describe("protocol revision 2026-07-28", () => {
     expect(tools.map((t) => t.name).sort()).toEqual(ALL_TOOLS)
     const result = await client.callTool({
       name: "create_draft",
-      arguments: { to: "jane@example.com", subject: "Hi", body: "Hello" },
+      arguments: { to: ["jane@example.com"], subject: "Hi", text: "Hello" },
     })
     expect(result.isError).toBe(true)
     expect(JSON.stringify(result.content)).toContain("imap-mcp is not set up")
@@ -140,7 +140,7 @@ describe.each(["2025-11-25", "2025-06-18"])("protocol revision %s", (rev) => {
     expect(tools.map((t) => t.name).sort()).toEqual(ALL_TOOLS)
     const call = await session.request("tools/call", {
       name: "create_draft",
-      arguments: { to: "jane@example.com", subject: "Hi", body: "Hello" },
+      arguments: { to: ["jane@example.com"], subject: "Hi", text: "Hello" },
     })
     expect(call.result?.isError).toBe(true)
     expect(JSON.stringify(call.result?.content)).toContain(

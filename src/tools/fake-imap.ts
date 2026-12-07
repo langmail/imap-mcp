@@ -239,23 +239,26 @@ export function fakeClient(
       }
       return { path: source.path, destination }
     }),
-    append: vi.fn(async (path: string, content: string, flags?: string[]) => {
-      const dest = folders.find((f) => f.path === path)
-      if (!dest) throw new Error(`Mailbox doesn't exist: ${path}`)
-      commands.push(`APPEND ${path} (${(flags ?? []).join(" ")})`)
-      const uid = Math.max(0, ...dest.messages.map((m) => m.uid)) + 1
-      const subject = /^Subject: (.*)$/m.exec(content)?.[1] ?? ""
-      const from = /^From: (.*)$/m.exec(content)?.[1] ?? ""
-      dest.messages.push({
-        uid,
-        date: new Date().toISOString(),
-        subject: subject.trim(),
-        from: from.trim(),
-        flags: [...(flags ?? [])],
-        source: content,
-      })
-      return { destination: path, uid }
-    }),
+    append: vi.fn(
+      async (path: string, raw: string | Buffer, flags?: string[]) => {
+        const content = raw.toString()
+        const dest = folders.find((f) => f.path === path)
+        if (!dest) throw new Error(`Mailbox doesn't exist: ${path}`)
+        commands.push(`APPEND ${path} (${(flags ?? []).join(" ")})`)
+        const uid = Math.max(0, ...dest.messages.map((m) => m.uid)) + 1
+        const subject = /^Subject: (.*)$/m.exec(content)?.[1] ?? ""
+        const from = /^From: (.*)$/m.exec(content)?.[1] ?? ""
+        dest.messages.push({
+          uid,
+          date: new Date().toISOString(),
+          subject: subject.trim(),
+          from: from.trim(),
+          flags: [...(flags ?? [])],
+          source: content,
+        })
+        return { destination: path, uid }
+      },
+    ),
     search: vi.fn(async (q: SearchObject) => {
       // imapflow refuses EMAILID without OBJECTID or Gmail's extension.
       const stable = ["OBJECTID", "X-GM-EXT-1"].some((c) =>

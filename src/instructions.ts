@@ -20,7 +20,7 @@ const FILING =
 
 const WRITING = [
   "Writing mail:",
-  "- create_draft stages a draft in the Drafts folder for the user to review and send themselves.",
+  "- create_draft stages a new message, a reply (inReplyTo) or a forward (forwardOf) in the Drafts folder for the user to review and send themselves.",
   "",
 ]
 
