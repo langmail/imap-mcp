@@ -1,3 +1,10 @@
+# [2.2.0](https://github.com/langmail/imap-mcp/compare/v2.1.0...v2.2.0) (2026-12-07)
+
+
+### Features
+
+* speak MCP 2026-07-28 by moving to the TypeScript SDK v2 ([#100](https://github.com/langmail/imap-mcp/issues/100)) ([2db20c5](https://github.com/langmail/imap-mcp/commit/2db20c5fd20c80edac00199ca3fee3b3d8247860)), closes [#98](https://github.com/langmail/imap-mcp/issues/98)
+
 # [2.1.0](https://github.com/langmail/imap-mcp/compare/v2.0.2...v2.1.0) (2026-12-07)
 
 
