@@ -1,3 +1,19 @@
+# [3.0.0](https://github.com/langmail/imap-mcp/compare/v2.2.0...v3.0.0) (2026-12-07)
+
+
+### Features
+
+* require a Node that offers post-quantum key exchange ([#105](https://github.com/langmail/imap-mcp/issues/105)) ([5e83371](https://github.com/langmail/imap-mcp/commit/5e8337159b139199854ba4b5c709eecad0553f3c)), closes [#103](https://github.com/langmail/imap-mcp/issues/103)
+
+
+### BREAKING CHANGES
+
+* imap-mcp now requires Node ^22.20.0 || >=24.5.0; Node 20,
+22.0 to 22.19 and 24.0 to 24.4 are no longer supported.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GUiShHjLYBVFYab1vkXwBa
+
 # [2.2.0](https://github.com/langmail/imap-mcp/compare/v2.1.0...v2.2.0) (2026-12-07)
 
 
