@@ -139,8 +139,10 @@ export function restrictToAccess(server: McpServer, level: AccessLevel) {
       setRequestHandler(method, ...rest)
       return
     }
-    const call = rest[0] as CallHandler
-    setRequestHandler(method, (request: unknown, ctx: unknown) => {
+    // The handler comes last, after an optional schemas argument.
+    const before = rest.slice(0, -1)
+    const call = rest[rest.length - 1] as CallHandler
+    setRequestHandler(method, ...before, (request: unknown, ctx: unknown) => {
       const name = (request as { params?: { name?: unknown } }).params?.name
       if (typeof name === "string" && excluded.has(name)) {
         const result: CallToolResult = {

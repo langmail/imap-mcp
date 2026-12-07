@@ -83,7 +83,7 @@ describe("protocol revision 2026-07-28", () => {
     expect(reply.result?.supportedVersions).toContain("2026-07-28")
   })
 
-  it("lists and calls every tool", async () => {
+  it("lists every tool and calls one", async () => {
     const client = new Client(
       { name: "client", version: "0" },
       { versionNegotiation: { mode: { pin: "2026-07-28" } } },
@@ -124,7 +124,7 @@ describe("protocol revision 2026-07-28", () => {
 })
 
 describe.each(["2025-11-25", "2025-06-18"])("protocol revision %s", (rev) => {
-  it("initializes on it, lists and calls every tool", async () => {
+  it("initializes on it, lists every tool and calls one", async () => {
     const session = await rawSession(serve())
     const init = await session.request("initialize", {
       protocolVersion: rev,
@@ -143,6 +143,31 @@ describe.each(["2025-11-25", "2025-06-18"])("protocol revision %s", (rev) => {
     expect(call.result?.isError).toBe(true)
     expect(JSON.stringify(call.result?.content)).toContain(
       "imap-mcp is not set up",
+    )
+  })
+
+  it("still hides and refuses tools outside the access level", async () => {
+    const session = await rawSession(serve("read-only"))
+    await session.request("initialize", {
+      protocolVersion: rev,
+      capabilities: {},
+      clientInfo: { name: "client", version: "0" },
+    })
+    await session.notify("notifications/initialized")
+    const list = await session.request("tools/list")
+    const tools = list.result?.tools as { name: string }[]
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      "get_email",
+      "get_thread",
+      "search_emails",
+    ])
+    const call = await session.request("tools/call", {
+      name: "trash_emails",
+      arguments: { ids: ["1"] },
+    })
+    expect(call.result?.isError).toBe(true)
+    expect(JSON.stringify(call.result?.content)).toContain(
+      "trash_emails is not available",
     )
   })
 })

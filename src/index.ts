@@ -61,7 +61,11 @@ export function main() {
     process.exit(2)
   }
   const missing = missingSettings(process.env)
-  const handle = serveStdio(() => createServer(access.level, process.env))
+  const handle = serveStdio(() => createServer(access.level, process.env), {
+    // serveStdio reports errors only here: a server that fails to build or a
+    // rejected message would otherwise leave no trace.
+    onerror: (error) => console.error(error),
+  })
   // stdout is the MCP transport, so the log goes to stderr.
   console.error(startLine(access.level, missing))
   return handle
