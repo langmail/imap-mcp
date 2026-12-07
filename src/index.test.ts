@@ -50,6 +50,10 @@ vi.mock("./access.js", async (importOriginal) => ({
   restrictToAccess: vi.fn(),
 }))
 
+vi.mock("./pqc.js", () => ({
+  pqcWarning: vi.fn(),
+}))
+
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
 import { registerGetEmail } from "./tools/get-email.js"
@@ -60,6 +64,7 @@ import { registerMoveEmails } from "./tools/move-emails.js"
 import { registerTrashEmails } from "./tools/trash-emails.js"
 import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 import { buildInstructions } from "./instructions.js"
+import { pqcWarning } from "./pqc.js"
 
 describe("main", () => {
   const argv = process.argv
@@ -171,6 +176,22 @@ describe("main", () => {
     expect(stderr).toHaveBeenCalledWith(
       "imap-mcp started with access level everything",
     )
+  })
+
+  it("logs nothing else when the runtime offers post-quantum key exchange", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {})
+    const { main } = await import("./index.js")
+    main()
+    expect(stderr).toHaveBeenCalledTimes(1)
+  })
+
+  it("starts and warns on stderr when the runtime lacks post-quantum key exchange", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.mocked(pqcWarning).mockReturnValueOnce("no ML-KEM here")
+    const { main } = await import("./index.js")
+    main()
+    expect(serveStdio).toHaveBeenCalled()
+    expect(stderr).toHaveBeenCalledWith("no ML-KEM here")
   })
 
   it("starts without a mailbox, naming the missing settings on stderr", async () => {

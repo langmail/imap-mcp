@@ -18,5 +18,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=build /app/dist ./dist
+# Refuse a base image whose Node cannot offer post-quantum key exchange to
+# the IMAP server, with the same check that warns at startup (src/pqc.ts).
+RUN node --input-type=module -e "const { pqcWarning } = await import('/app/dist/pqc.js'); const w = pqcWarning(); if (w) { console.error(w); process.exit(1) }"
 USER node
 ENTRYPOINT ["node", "dist/index.js"]
