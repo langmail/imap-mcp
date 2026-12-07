@@ -1,0 +1,175 @@
+// The protocol revisions a client can speak to imap-mcp over stdio: the
+// server built by createServer, served the way main serves it.
+
+import { afterEach, describe, expect, it } from "vitest"
+import { Client } from "@modelcontextprotocol/client"
+import {
+  InMemoryTransport,
+  type JSONRPCMessage,
+} from "@modelcontextprotocol/server"
+import { serveStdio } from "@modelcontextprotocol/server/stdio"
+
+import { clientFactory } from "./config.js"
+import { createServer } from "./index.js"
+import { sharedConnection } from "./tools/imap.js"
+import type { AccessLevel } from "./access.js"
+
+// No IMAP settings, so every tool call fails in-band without a network.
+const imap = sharedConnection(clientFactory({}))
+
+let close: (() => Promise<void>) | undefined
+
+afterEach(async () => {
+  await close?.()
+  close = undefined
+})
+
+function serve(level: AccessLevel = "everything") {
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+  const handle = serveStdio(() => createServer(level, imap), {
+    transport: serverSide,
+  })
+  close = () => handle.close()
+  return clientSide
+}
+
+/** Sends raw JSON-RPC requests, as a client of any revision would. */
+async function rawSession(transport: InMemoryTransport) {
+  const replies = new Map<number, JSONRPCMessage>()
+  const waiting = new Map<number, (message: JSONRPCMessage) => void>()
+  transport.onmessage = (message) => {
+    if (!("id" in message) || typeof message.id !== "number") return
+    const resolve = waiting.get(message.id)
+    if (resolve) resolve(message)
+    else replies.set(message.id, message)
+  }
+  await transport.start()
+  let next = 1
+  return {
+    request(method: string, params: Record<string, unknown> = {}) {
+      const id = next++
+      const reply = new Promise<JSONRPCMessage>((resolve) =>
+        waiting.set(id, resolve),
+      )
+      void transport.send({ jsonrpc: "2.0", id, method, params })
+      return reply as Promise<{ result?: Record<string, unknown> }>
+    },
+    notify(method: string) {
+      return transport.send({ jsonrpc: "2.0", method })
+    },
+  }
+}
+
+const ALL_TOOLS = [
+  "archive_emails",
+  "create_draft",
+  "get_email",
+  "get_thread",
+  "mark_emails",
+  "move_emails",
+  "search_emails",
+  "trash_emails",
+  "unsubscribe_from_list",
+]
+
+describe("protocol revision 2026-07-28", () => {
+  it("is among the versions server/discover offers", async () => {
+    const session = await rawSession(serve())
+    const reply = await session.request("server/discover", {
+      _meta: {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientInfo": { name: "client", version: "0" },
+        "io.modelcontextprotocol/clientCapabilities": {},
+      },
+    })
+    expect(reply.result?.supportedVersions).toContain("2026-07-28")
+  })
+
+  it("lists every tool and calls one", async () => {
+    const client = new Client(
+      { name: "client", version: "0" },
+      { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+    )
+    await client.connect(serve())
+    expect(client.getNegotiatedProtocolVersion()).toBe("2026-07-28")
+    const { tools } = await client.listTools()
+    expect(tools.map((t) => t.name).sort()).toEqual(ALL_TOOLS)
+    const result = await client.callTool({
+      name: "create_draft",
+      arguments: { to: "jane@example.com", subject: "Hi", body: "Hello" },
+    })
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result.content)).toContain("imap-mcp is not set up")
+  })
+
+  it("still hides and refuses tools outside the access level", async () => {
+    const client = new Client(
+      { name: "client", version: "0" },
+      { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+    )
+    await client.connect(serve("read-only"))
+    const { tools } = await client.listTools()
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      "get_email",
+      "get_thread",
+      "search_emails",
+    ])
+    const result = await client.callTool({
+      name: "trash_emails",
+      arguments: { ids: ["1"] },
+    })
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result.content)).toContain(
+      "trash_emails is not available",
+    )
+  })
+})
+
+describe.each(["2025-11-25", "2025-06-18"])("protocol revision %s", (rev) => {
+  it("initializes on it, lists every tool and calls one", async () => {
+    const session = await rawSession(serve())
+    const init = await session.request("initialize", {
+      protocolVersion: rev,
+      capabilities: {},
+      clientInfo: { name: "client", version: "0" },
+    })
+    expect(init.result?.protocolVersion).toBe(rev)
+    await session.notify("notifications/initialized")
+    const list = await session.request("tools/list")
+    const tools = list.result?.tools as { name: string }[]
+    expect(tools.map((t) => t.name).sort()).toEqual(ALL_TOOLS)
+    const call = await session.request("tools/call", {
+      name: "create_draft",
+      arguments: { to: "jane@example.com", subject: "Hi", body: "Hello" },
+    })
+    expect(call.result?.isError).toBe(true)
+    expect(JSON.stringify(call.result?.content)).toContain(
+      "imap-mcp is not set up",
+    )
+  })
+
+  it("still hides and refuses tools outside the access level", async () => {
+    const session = await rawSession(serve("read-only"))
+    await session.request("initialize", {
+      protocolVersion: rev,
+      capabilities: {},
+      clientInfo: { name: "client", version: "0" },
+    })
+    await session.notify("notifications/initialized")
+    const list = await session.request("tools/list")
+    const tools = list.result?.tools as { name: string }[]
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      "get_email",
+      "get_thread",
+      "search_emails",
+    ])
+    const call = await session.request("tools/call", {
+      name: "trash_emails",
+      arguments: { ids: ["1"] },
+    })
+    expect(call.result?.isError).toBe(true)
+    expect(JSON.stringify(call.result?.content)).toContain(
+      "trash_emails is not available",
+    )
+  })
+})

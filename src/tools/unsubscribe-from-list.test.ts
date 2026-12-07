@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest"
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import type { McpServer } from "@modelcontextprotocol/server"
 
 import { fakeClient, type FakeFolder, type FakeMessage } from "./fake-imap.js"
 import { encodeMessageId, OUTWARD_DESTRUCTIVE } from "./imap.js"
@@ -312,7 +312,7 @@ describe("registerUnsubscribeFromList", () => {
     const [name, config] = registerTool.mock.calls[0]
     expect(name).toBe("unsubscribe_from_list")
     expect(config.title).toBe("Unsubscribe from mailing list")
-    expect(Object.keys(config.inputSchema).sort()).toEqual([
+    expect(Object.keys(config.inputSchema.shape).sort()).toEqual([
       "confirmNotification",
       "id",
     ])

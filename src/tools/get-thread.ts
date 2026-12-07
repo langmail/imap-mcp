@@ -8,8 +8,8 @@
 // (RFC 5256) is not used: it threads one folder at a time, so it misses Sent.
 
 import type { ImapFlow, ListResponse, SearchObject } from "imapflow"
-import { z } from "zod/v4"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { z } from "zod"
+import { McpServer } from "@modelcontextprotocol/server"
 
 import {
   decodeMessageId,
@@ -205,7 +205,7 @@ export function registerGetThread(imap: Imap, server: McpServer) {
     {
       title: "Get thread",
       description: GET_THREAD_DESCRIPTION,
-      inputSchema: getThreadShape,
+      inputSchema: z.object(getThreadShape),
       annotations: READ_ONLY,
     },
     async ({ id }) => getThread(imap, id),

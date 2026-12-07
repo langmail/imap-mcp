@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest"
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import type { McpServer } from "@modelcontextprotocol/server"
 import { registerCreateDraft } from "./create-draft.js"
 import { fakeClient, type FakeFolder } from "./fake-imap.js"
 
@@ -14,7 +14,7 @@ function setup(folders: FakeFolder[]) {
   const fake = fakeClient(folders)
   let handler: Handler | undefined
   const server = {
-    tool: vi.fn((...args: unknown[]) => {
+    registerTool: vi.fn((...args: unknown[]) => {
       handler = args[args.length - 1] as Handler
     }),
   }
@@ -30,10 +30,12 @@ const DRAFT_ID =
 describe("create_draft", () => {
   test("registers the tool as create_draft", () => {
     const { server } = setup([])
-    expect(server.tool).toHaveBeenCalledWith(
+    expect(server.registerTool).toHaveBeenCalledWith(
       "create_draft",
-      expect.any(String),
-      expect.any(Object),
+      {
+        description: expect.any(String),
+        inputSchema: expect.any(Object),
+      },
       expect.any(Function),
     )
   })

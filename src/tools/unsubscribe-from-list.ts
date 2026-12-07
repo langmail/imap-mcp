@@ -15,8 +15,8 @@
 // the user is unsubscribed.
 
 import type { FetchMessageObject, ImapFlow } from "imapflow"
-import { z } from "zod/v4"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { z } from "zod"
+import { McpServer } from "@modelcontextprotocol/server"
 
 import {
   decodeMessageId,
@@ -358,7 +358,7 @@ export function registerUnsubscribeFromList(
     {
       title: "Unsubscribe from mailing list",
       description: UNSUBSCRIBE_DESCRIPTION,
-      inputSchema: unsubscribeShape,
+      inputSchema: z.object(unsubscribeShape),
       annotations: OUTWARD_DESTRUCTIVE,
     },
     async (args) => unsubscribeFromList({ imap, sendHop }, args),

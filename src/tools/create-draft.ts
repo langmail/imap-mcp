@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import type { ImapFlow, ListResponse } from "imapflow"
-import { z } from "zod/v4"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { z } from "zod"
+import { McpServer } from "@modelcontextprotocol/server"
 
 import { errorMessage, type Imap } from "./imap.js"
 
@@ -16,14 +16,16 @@ export const draftIdKeyword = (draftId: string) => `$draftid:${draftId}`
 const FALLBACK_DRAFTS_FOLDERS = ["INBOX.Drafts", "Drafts"]
 
 export function registerCreateDraft(imap: Imap, server: McpServer) {
-  server.tool(
+  server.registerTool(
     "create_draft",
-    "Creates a draft email message",
     {
-      to: z.string(),
-      subject: z.string(),
-      body: z.string(),
-      from: z.string().optional(),
+      description: "Creates a draft email message",
+      inputSchema: z.object({
+        to: z.string(),
+        subject: z.string(),
+        body: z.string(),
+        from: z.string().optional(),
+      }),
     },
     async ({ to, subject, body, from }) =>
       imap(async (client) => {

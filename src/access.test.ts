@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { z } from "zod/v4"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
-import { Client } from "@modelcontextprotocol/sdk/client/index.js"
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
+import { z } from "zod"
+import { McpServer } from "@modelcontextprotocol/server"
+import { Client } from "@modelcontextprotocol/client"
+import { InMemoryTransport } from "@modelcontextprotocol/client"
 import {
   type AccessLevel,
   parseAccess,
@@ -48,10 +48,17 @@ async function connect(level: AccessLevel) {
   const server = new McpServer({ name: "test", version: "0" })
   restrictToAccess(server, level)
   let calls = 0
-  server.tool("create_draft", "Creates a draft", { to: z.string() }, () => {
-    calls++
-    return { content: [{ type: "text", text: "saved" }] }
-  })
+  server.registerTool(
+    "create_draft",
+    {
+      description: "Creates a draft",
+      inputSchema: z.object({ to: z.string() }),
+    },
+    () => {
+      calls++
+      return { content: [{ type: "text", text: "saved" }] }
+    },
+  )
   const client = new Client({ name: "client", version: "0" })
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair()
