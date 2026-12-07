@@ -3,10 +3,10 @@
 import { realpathSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import "dotenv/config"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
+import { McpServer } from "@modelcontextprotocol/server"
+import { serveStdio } from "@modelcontextprotocol/server/stdio"
 
-import { parseAccess, restrictToAccess } from "./access.js"
+import { type AccessLevel, parseAccess, restrictToAccess } from "./access.js"
 import { clientFactory, missingSettings, startLine } from "./config.js"
 import { buildInstructions } from "./instructions.js"
 import { registerArchiveEmails } from "./tools/archive-emails.js"
@@ -19,23 +19,24 @@ import { registerSearchEmails } from "./tools/search-emails.js"
 import { registerTrashEmails } from "./tools/trash-emails.js"
 import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 
-export async function main() {
-  const access = parseAccess(process.argv.slice(2), process.env)
-  if (!access.ok) {
-    console.error(access.message)
-    process.exit(2)
-  }
+/**
+ * Builds the server with the tools `level` allows, each opening its IMAP
+ * connection from `env`.
+ */
+export function createServer(
+  level: AccessLevel,
+  env: Record<string, string | undefined>,
+): McpServer {
   const server = new McpServer(
     {
       name: "imap-mcp",
       version: "0.1.0",
     },
-    { instructions: buildInstructions(access.level) },
+    { instructions: buildInstructions(level) },
   )
-  restrictToAccess(server, access.level)
+  restrictToAccess(server, level)
 
-  const missing = missingSettings(process.env)
-  const createClient = clientFactory(process.env)
+  const createClient = clientFactory(env)
   registerCreateDraft(createClient, server)
   registerSearchEmails(createClient, server)
   registerGetEmail(createClient, server)
@@ -45,12 +46,25 @@ export async function main() {
   registerMoveEmails(createClient, server)
   registerTrashEmails(createClient, server)
   registerUnsubscribeFromList(createClient, server)
+  return server
+}
 
-  // Start receiving messages on stdin and sending messages on stdout
-  const transport = new StdioServerTransport()
-  await server.connect(transport)
+/**
+ * Serves MCP on stdin and stdout. serveStdio answers 2026-07-28 clients and
+ * 2025-era clients alike, building one server for the connection once the
+ * opening message names the revision.
+ */
+export function main() {
+  const access = parseAccess(process.argv.slice(2), process.env)
+  if (!access.ok) {
+    console.error(access.message)
+    process.exit(2)
+  }
+  const missing = missingSettings(process.env)
+  const handle = serveStdio(() => createServer(access.level, process.env))
   // stdout is the MCP transport, so the log goes to stderr.
   console.error(startLine(access.level, missing))
+  return handle
 }
 
 /**

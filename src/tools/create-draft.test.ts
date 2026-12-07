@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest"
 import type { ImapFlow, ListResponse } from "imapflow"
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import type { McpServer } from "@modelcontextprotocol/server"
 import { registerCreateDraft } from "./create-draft.js"
 
 type Handler = (args: {
@@ -50,7 +50,7 @@ function setup(
   }
   let handler: Handler | undefined
   const server = {
-    tool: vi.fn((...args: unknown[]) => {
+    registerTool: vi.fn((...args: unknown[]) => {
       handler = args[args.length - 1] as Handler
     }),
   }
@@ -66,10 +66,12 @@ function setup(
 describe("create_draft", () => {
   test("registers the tool as create_draft", () => {
     const { server } = setup([folder("Drafts", ["\\Drafts"])], ["Drafts"])
-    expect(server.tool).toHaveBeenCalledWith(
+    expect(server.registerTool).toHaveBeenCalledWith(
       "create_draft",
-      expect.any(String),
-      expect.any(Object),
+      {
+        description: expect.any(String),
+        inputSchema: expect.any(Object),
+      },
       expect.any(Function),
     )
   })

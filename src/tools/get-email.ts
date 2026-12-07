@@ -6,8 +6,8 @@ import type { FetchMessageObject, ImapFlow } from "imapflow"
 // A default import: langmail is a CommonJS (napi) module, and Node does not
 // find its named exports from ESM.
 import langmail from "langmail"
-import { z } from "zod/v4"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { z } from "zod"
+import { McpServer } from "@modelcontextprotocol/server"
 
 import {
   attachmentsOf,
@@ -177,7 +177,7 @@ export function registerGetEmail(
     {
       title: "Get email",
       description: GET_EMAIL_DESCRIPTION,
-      inputSchema: getEmailShape,
+      inputSchema: z.object(getEmailShape),
       annotations: READ_ONLY,
     },
     async ({ id }) => getEmail(createClient, id),

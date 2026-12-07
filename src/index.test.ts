@@ -9,14 +9,14 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
+import { McpServer } from "@modelcontextprotocol/server"
+import { serveStdio } from "@modelcontextprotocol/server/stdio"
 import { ImapFlow } from "imapflow"
 import { restrictToAccess } from "./access.js"
 
 // Mock the dependencies
-vi.mock("@modelcontextprotocol/sdk/server/mcp.js")
-vi.mock("@modelcontextprotocol/sdk/server/stdio.js")
+vi.mock("@modelcontextprotocol/server")
+vi.mock("@modelcontextprotocol/server/stdio")
 vi.mock("imapflow")
 vi.mock("./tools/create-draft.js", () => ({
   registerCreateDraft: vi.fn(),
@@ -84,35 +84,22 @@ describe("main", () => {
     vi.restoreAllMocks()
   })
 
-  function mockServer() {
-    const server = { connect: vi.fn().mockResolvedValue(undefined) }
-    vi.mocked(McpServer).mockImplementation(
-      () => server as unknown as McpServer,
-    )
-    vi.mocked(StdioServerTransport).mockImplementation(
-      () => ({}) as unknown as StdioServerTransport,
-    )
-    return server
-  }
+  // Builds the server the way serveStdio does once a client opens the
+  // connection.
+  const buildServer = () =>
+    vi.mocked(serveStdio).mock.calls[0][0]({ era: "modern" })
 
-  it("starts the mcp server", async () => {
-    const mockServer = {
-      connect: vi.fn().mockResolvedValue(undefined),
-    }
-    const mockTransport = {}
-
-    vi.mocked(McpServer).mockImplementation(
-      () => mockServer as unknown as McpServer,
-    )
-    vi.mocked(StdioServerTransport).mockImplementation(
-      () => mockTransport as unknown as StdioServerTransport,
-    )
-
-    // Import and run main function
+  it("serves the mcp server on stdio", async () => {
     const { main } = await import("./index.js")
-    await main()
+    main()
 
-    // Verify MCP server was created with correct config
+    // Verify serveStdio got a factory and nothing is built before a client
+    // opens the connection
+    expect(serveStdio).toHaveBeenCalledTimes(1)
+    expect(McpServer).not.toHaveBeenCalled()
+
+    // Verify the factory builds the MCP server with the correct config
+    expect(await buildServer()).toBe(vi.mocked(McpServer).mock.instances[0])
     expect(McpServer).toHaveBeenCalledWith(
       { name: "imap-mcp", version: "0.1.0" },
       { instructions: buildInstructions("everything") },
@@ -142,17 +129,13 @@ describe("main", () => {
       doSTARTTLS: false,
       logger: false,
     })
-
-    // Verify transport was created and server connected
-    expect(StdioServerTransport).toHaveBeenCalled()
-    expect(mockServer.connect).toHaveBeenCalledWith(mockTransport)
   })
 
   it("accepts an untrusted certificate only when told to", async () => {
-    mockServer()
     process.env.IMAP_TLS_REJECT_UNAUTHORIZED = "false"
     const { main } = await import("./index.js")
-    await main()
+    main()
+    await buildServer()
     const createClient = vi.mocked(registerCreateDraft).mock.calls[0][0]
     createClient()
     expect(ImapFlow).toHaveBeenCalledWith(
@@ -161,10 +144,10 @@ describe("main", () => {
   })
 
   it("defaults to everything and logs the level on stderr", async () => {
-    mockServer()
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {})
     const { main } = await import("./index.js")
-    await main()
+    main()
+    await buildServer()
     expect(restrictToAccess).toHaveBeenCalledWith(
       expect.anything(),
       "everything",
@@ -175,13 +158,13 @@ describe("main", () => {
   })
 
   it("starts without a mailbox, naming the missing settings on stderr", async () => {
-    const server = mockServer()
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {})
     delete process.env.IMAP_HOST
     process.env.IMAP_PASSWORD = " "
     const { main } = await import("./index.js")
-    await main()
-    expect(server.connect).toHaveBeenCalled()
+    main()
+    expect(serveStdio).toHaveBeenCalled()
+    await buildServer()
     expect(stderr).toHaveBeenCalledWith(
       "imap-mcp started with access level everything; IMAP_HOST and IMAP_PASSWORD are not set, so every tool call fails until they are set",
     )
@@ -193,12 +176,12 @@ describe("main", () => {
   })
 
   it("takes the --access flag over MCP_ACCESS", async () => {
-    mockServer()
     vi.spyOn(console, "error").mockImplementation(() => {})
     process.env.MCP_ACCESS = "no-send"
     process.argv = ["node", "imap-mcp", "--access", "read-only"]
     const { main } = await import("./index.js")
-    await main()
+    main()
+    await buildServer()
     expect(restrictToAccess).toHaveBeenCalledWith(
       expect.anything(),
       "read-only",
@@ -209,20 +192,19 @@ describe("main", () => {
   })
 
   it("stops with exit code 2 on an unknown level", async () => {
-    const server = mockServer()
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {})
     const exit = vi.spyOn(process, "exit").mockImplementation(() => {
       throw new Error("exit")
     })
     process.env.MCP_ACCESS = "send-only"
     const { main } = await import("./index.js")
-    await expect(main()).rejects.toThrow("exit")
+    expect(() => main()).toThrow("exit")
     expect(exit).toHaveBeenCalledWith(2)
     expect(stderr).toHaveBeenCalledTimes(1)
     expect(stderr).toHaveBeenCalledWith(
       'imap-mcp cannot start: MCP_ACCESS (--access): "send-only" is not an access level; use read-only, no-send, everything',
     )
-    expect(server.connect).not.toHaveBeenCalled()
+    expect(serveStdio).not.toHaveBeenCalled()
   })
 })
 

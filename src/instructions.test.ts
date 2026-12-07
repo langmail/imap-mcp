@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest"
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import type { McpServer } from "@modelcontextprotocol/server"
 import type { ImapFlow } from "imapflow"
 
 import { ACCESS_LEVELS, TOOL_ACCESS } from "./access.js"
@@ -17,7 +17,6 @@ import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 function registeredTools(): string[] {
   const names: string[] = []
   const server = {
-    tool: vi.fn((name: string) => names.push(name)),
     registerTool: vi.fn((name: string) => names.push(name)),
   } as unknown as McpServer
   const createClient = () => ({}) as ImapFlow

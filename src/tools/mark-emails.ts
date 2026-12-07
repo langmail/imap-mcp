@@ -6,8 +6,8 @@
 // differences are in the description.
 
 import type { ImapFlow } from "imapflow"
-import { z } from "zod/v4"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { z } from "zod"
+import { McpServer } from "@modelcontextprotocol/server"
 
 import {
   byFolder,
@@ -190,7 +190,7 @@ export function registerMarkEmails(
     {
       title: "Mark emails read, to-do or starred",
       description: MARK_EMAILS_DESCRIPTION,
-      inputSchema: markEmailsShape,
+      inputSchema: z.object(markEmailsShape),
       annotations: ACCOUNT_WRITE,
     },
     async (args) => markEmails(createClient, args),

@@ -4,8 +4,8 @@
 // langmail-mcp's move_emails; the differences are in the description.
 
 import type { ImapFlow } from "imapflow"
-import { z } from "zod/v4"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { z } from "zod"
+import { McpServer } from "@modelcontextprotocol/server"
 
 import {
   copiesOutside,
@@ -92,7 +92,7 @@ export function registerMoveEmails(
     {
       title: "Move emails",
       description: MOVE_EMAILS_DESCRIPTION,
-      inputSchema: moveEmailsShape,
+      inputSchema: z.object(moveEmailsShape),
       annotations: ACCOUNT_WRITE,
     },
     async (args) => moveEmails(createClient, args),

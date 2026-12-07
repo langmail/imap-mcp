@@ -4,8 +4,9 @@
 // this. Shaped like langmail-mcp's trash_emails; the differences are in the
 // description. Permanent deletion is deliberately not offered.
 
+import { z } from "zod"
 import type { ImapFlow } from "imapflow"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { McpServer } from "@modelcontextprotocol/server"
 
 import {
   copiesOutside,
@@ -69,7 +70,7 @@ export function registerTrashEmails(
     {
       title: "Trash emails",
       description: TRASH_EMAILS_DESCRIPTION,
-      inputSchema: idsShape,
+      inputSchema: z.object(idsShape),
       annotations: ACCOUNT_DESTRUCTIVE,
     },
     async (args) => trashEmails(createClient, args),
