@@ -54,7 +54,7 @@
 <a href="https://insiders.vscode.dev/redirect/mcp/install?name=imap-mcp&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22imap-mcp%22%5D%2C%22env%22%3A%7B%22IMAP_HOST%22%3A%22imap.example.com%22%2C%22IMAP_PORT%22%3A%22993%22%2C%22IMAP_USERNAME%22%3A%22you%40example.com%22%2C%22IMAP_PASSWORD%22%3A%22%3Capp%20password%3E%22%2C%22IMAP_USE_SSL%22%3A%22true%22%7D%7D"><img alt="Install in VS Code" src="https://img.shields.io/badge/VS_Code-Install_imap--mcp-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white"></a>
 <a href="https://cursor.com/en/install-mcp?name=imap-mcp&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImltYXAtbWNwIl0sImVudiI6eyJJTUFQX0hPU1QiOiJpbWFwLmV4YW1wbGUuY29tIiwiSU1BUF9QT1JUIjoiOTkzIiwiSU1BUF9VU0VSTkFNRSI6InlvdUBleGFtcGxlLmNvbSIsIklNQVBfUEFTU1dPUkQiOiI8YXBwIHBhc3N3b3JkPiIsIklNQVBfVVNFX1NTTCI6InRydWUifX0="><img alt="Install in Cursor" src="https://cursor.com/deeplink/mcp-install-dark.svg" height="20"></a>
 
-The buttons add the server with placeholder settings: replace the host, username and password with your own, or take them from a [preset](#presets). You need [Node.js](https://nodejs.org) 20 or later for `npx`.
+The buttons add the server with placeholder settings: replace the host, username and password with your own, or take them from a [preset](#presets). You need [Node.js](https://nodejs.org) 22.20 or later in the 22 line, or 24.5 or later, for `npx`: from those releases on, Node offers post-quantum key exchange (ML-KEM) on the connection to your IMAP server. imap-mcp warns at startup when your Node, or the OpenSSL it is built against, can't.
 
 <details>
 <summary><b>Claude Desktop</b></summary>

@@ -9,6 +9,7 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio"
 import { type AccessLevel, parseAccess, restrictToAccess } from "./access.js"
 import { clientFactory, missingSettings, startLine } from "./config.js"
 import { buildInstructions } from "./instructions.js"
+import { pqcWarning } from "./pqc.js"
 import { type Imap, sharedConnection } from "./tools/imap.js"
 import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
@@ -69,6 +70,8 @@ export function main() {
   })
   // stdout is the MCP transport, so the log goes to stderr.
   console.error(startLine(access.level, missing))
+  const warning = pqcWarning()
+  if (warning) console.error(warning)
   return handle
 }
 
