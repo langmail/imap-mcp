@@ -56,6 +56,8 @@
 
 The buttons add the server with placeholder settings: replace the host, username and password with your own, or take them from a [preset](#presets). You need [Node.js](https://nodejs.org) 22.20 or later in the 22 line, or 24.5 or later, for `npx`: from those releases on, Node offers post-quantum key exchange (ML-KEM) on the connection to your IMAP server. imap-mcp warns at startup when your Node, or the OpenSSL it is built against, can't.
 
+<a href="https://glama.ai/mcp/servers/langmail/imap-mcp"><img alt="imap-mcp MCP server on Glama" src="https://glama.ai/mcp/servers/langmail/imap-mcp/badge" width="380" height="200"></a>
+
 <details>
 <summary><b>Claude Desktop</b></summary>
 
