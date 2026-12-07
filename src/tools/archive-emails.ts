@@ -23,7 +23,7 @@ import {
   placeOf,
   selectableFolders,
   type ToolResult,
-  withClient,
+  type Imap,
 } from "./imap.js"
 
 const WAITING = ["Inbox", "Junk", "Trash"]
@@ -45,11 +45,11 @@ function archiveFolder(
 }
 
 export async function archiveEmails(
-  createClient: () => ImapFlow,
+  imap: Imap,
   args: { ids: string[] },
 ): Promise<ToolResult> {
   const ids = uniqueIds(args.ids)
-  return withClient(createClient, async (client) => {
+  return imap(async (client) => {
     const archive = archiveFolder(client, await selectableFolders(client))
     if (!archive) {
       // Never created here: a model-driven call must not invent folders.
@@ -86,10 +86,7 @@ export const ARCHIVE_EMAILS_DESCRIPTION =
   "To file into a specific folder use move_emails; to delete use trash_emails. Reports how " +
   "many messages were archived and lists any id that could not be archived, with the reason."
 
-export function registerArchiveEmails(
-  createClient: () => ImapFlow,
-  server: McpServer,
-) {
+export function registerArchiveEmails(imap: Imap, server: McpServer) {
   server.registerTool(
     "archive_emails",
     {
@@ -98,6 +95,6 @@ export function registerArchiveEmails(
       inputSchema: z.object(idsShape),
       annotations: ACCOUNT_WRITE,
     },
-    async (args) => archiveEmails(createClient, args),
+    async (args) => archiveEmails(imap, args),
   )
 }

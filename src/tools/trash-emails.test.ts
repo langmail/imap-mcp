@@ -24,10 +24,7 @@ const stable = (emailId: string) => encodeMessageId({ kind: "stable", emailId })
 describe("trash_emails", () => {
   test("registers as an account-destructive tool named trash_emails", () => {
     const server = { registerTool: vi.fn() }
-    registerTrashEmails(
-      fakeClient([]).createClient,
-      server as unknown as McpServer,
-    )
+    registerTrashEmails(fakeClient([]).imap, server as unknown as McpServer)
     expect(server.registerTool).toHaveBeenCalledWith(
       "trash_emails",
       expect.objectContaining({ annotations: ACCOUNT_DESTRUCTIVE }),
@@ -37,8 +34,8 @@ describe("trash_emails", () => {
 
   test("moves messages into the folder marked Trash, where they stay", async () => {
     const data = folders()
-    const { createClient } = fakeClient(data)
-    const result = await trashEmails(createClient, {
+    const { imap } = fakeClient(data)
+    const result = await trashEmails(imap, {
       ids: [stable("m1"), stable("m1")],
     })
     expect(result).toEqual({
@@ -51,9 +48,9 @@ describe("trash_emails", () => {
   })
 
   test("a second identical call changes nothing and is not an error", async () => {
-    const { createClient } = fakeClient(folders())
-    await trashEmails(createClient, { ids: [stable("m1")] })
-    const again = await trashEmails(createClient, { ids: [stable("m1")] })
+    const { imap } = fakeClient(folders())
+    await trashEmails(imap, { ids: [stable("m1")] })
+    const again = await trashEmails(imap, { ids: [stable("m1")] })
     expect(again).toEqual({
       content: [
         {
@@ -66,8 +63,8 @@ describe("trash_emails", () => {
 
   test("without a Trash folder, says so and moves nothing", async () => {
     const data = folders().slice(0, 1)
-    const { client, createClient } = fakeClient(data)
-    const result = await trashEmails(createClient, { ids: [stable("m1")] })
+    const { client, imap } = fakeClient(data)
+    const result = await trashEmails(imap, { ids: [stable("m1")] })
     expect(result.isError).toBe(true)
     expect(result.content[0].text).toMatch(
       /^This account has no Trash mailbox\. Nothing was trashed\./,
@@ -84,8 +81,8 @@ describe("trash_emails", () => {
       },
       { path: "[Gmail]/Trash", specialUse: "\\Trash", messages: [] },
     ]
-    const { client, createClient } = fakeClient(data)
-    const result = await trashEmails(createClient, { ids: [stable("g1")] })
+    const { client, imap } = fakeClient(data)
+    const result = await trashEmails(imap, { ids: [stable("g1")] })
     expect(result.content[0].text).toBe("Trashed 1 message(s).")
     expect(client.commands).toEqual(["MOVE [Gmail]/All Mail 7 [Gmail]/Trash"])
   })

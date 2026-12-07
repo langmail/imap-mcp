@@ -13,6 +13,7 @@ import {
 } from "./config.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
+import { sharedConnection } from "./tools/imap.js"
 
 vi.mock("imapflow")
 
@@ -81,9 +82,9 @@ describe("startLine", () => {
 async function connect(level: AccessLevel, env: Record<string, string>) {
   const server = new McpServer({ name: "test", version: "0" })
   restrictToAccess(server, level)
-  const createClient = clientFactory(env)
-  registerSearchEmails(createClient, server)
-  registerCreateDraft(createClient, server)
+  const imap = sharedConnection(clientFactory(env))
+  registerSearchEmails(imap, server)
+  registerCreateDraft(imap, server)
   const client = new Client({ name: "client", version: "0" })
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair()

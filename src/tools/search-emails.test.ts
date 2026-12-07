@@ -97,7 +97,7 @@ const gmail = (): FakeFolder[] => [
 
 const search = (folders: FakeFolder[], args: Partial<SearchEmailsArgs>) => {
   const fake = fakeClient(folders)
-  const result = searchEmails(fake.createClient, {
+  const result = searchEmails(fake.imap, {
     limit: 20,
     ...args,
   } as SearchEmailsArgs)
@@ -110,10 +110,7 @@ const text = async (p: Promise<{ content: { text: string }[] }>) =>
 describe("search_emails", () => {
   test("registers as a read-only tool named search_emails", () => {
     const server = { registerTool: vi.fn() }
-    registerSearchEmails(
-      fakeClient([]).createClient,
-      server as unknown as McpServer,
-    )
+    registerSearchEmails(fakeClient([]).imap, server as unknown as McpServer)
     expect(server.registerTool).toHaveBeenCalledWith(
       "search_emails",
       expect.objectContaining({ annotations: READ_ONLY }),
@@ -123,10 +120,7 @@ describe("search_emails", () => {
 
   test("requires at least one filter", async () => {
     const server = { registerTool: vi.fn() }
-    registerSearchEmails(
-      fakeClient([]).createClient,
-      server as unknown as McpServer,
-    )
+    registerSearchEmails(fakeClient([]).imap, server as unknown as McpServer)
     const handler = server.registerTool.mock.calls[0][2]
     const result = await handler({ limit: 20 })
     expect(result.isError).toBe(true)
@@ -289,7 +283,7 @@ describe("search_emails", () => {
     const fake = fakeClient(gmail())
     fake.client.search.mockResolvedValueOnce(false as never)
     await expect(
-      searchEmails(fake.createClient, { limit: 20, read: false }),
+      searchEmails(fake.imap, { limit: 20, read: false }),
     ).rejects.toThrow("The server refused the search in INBOX.")
   })
 
@@ -300,9 +294,7 @@ describe("search_emails", () => {
       if (path === "Work") throw new Error("NO [NOPERM]")
       return open(path, opts)
     })
-    const out = await text(
-      searchEmails(fake.createClient, { limit: 20, todo: true }),
-    )
+    const out = await text(searchEmails(fake.imap, { limit: 20, todo: true }))
     expect(out).toContain("folders: Inbox\n")
   })
 
@@ -313,7 +305,7 @@ describe("search_emails", () => {
       if (path === "Work") throw new Error("NO [NOPERM]")
       return open(path, opts)
     })
-    const result = await searchEmails(fake.createClient, {
+    const result = await searchEmails(fake.imap, {
       limit: 20,
       mailbox: "Work",
     })

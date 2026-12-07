@@ -27,7 +27,7 @@ import {
   textResult,
   type ToolResult,
   uidRanges,
-  withClient,
+  type Imap,
 } from "./imap.js"
 
 // Message-IDs per SEARCH, so a long References chain stays a short command.
@@ -140,17 +140,14 @@ async function threadMessages(
   return hits
 }
 
-export async function getThread(
-  createClient: () => ImapFlow,
-  id: string,
-): Promise<ToolResult> {
+export async function getThread(imap: Imap, id: string): Promise<ToolResult> {
   const ref = decodeMessageId(id)
   if (!ref) {
     return errorResult(
       `Not a message id: ${id}. Pass an id exactly as search_emails or get_thread printed it.`,
     )
   }
-  return withClient(createClient, async (client) => {
+  return imap(async (client) => {
     const located = await locateMessage(client, ref)
     if (!located) return notFound(id)
     const key = await threadKey(client, located.path, located.uid)
@@ -202,10 +199,7 @@ export const GET_THREAD_DESCRIPTION =
   "Listing a thread does not mark its messages read. " +
   SAFETY_LINE
 
-export function registerGetThread(
-  createClient: () => ImapFlow,
-  server: McpServer,
-) {
+export function registerGetThread(imap: Imap, server: McpServer) {
   server.registerTool(
     "get_thread",
     {
@@ -214,6 +208,6 @@ export function registerGetThread(
       inputSchema: z.object(getThreadShape),
       annotations: READ_ONLY,
     },
-    async ({ id }) => getThread(createClient, id),
+    async ({ id }) => getThread(imap, id),
   )
 }

@@ -9,6 +9,7 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio"
 import { type AccessLevel, parseAccess, restrictToAccess } from "./access.js"
 import { clientFactory, missingSettings, startLine } from "./config.js"
 import { buildInstructions } from "./instructions.js"
+import { type Imap, sharedConnection } from "./tools/imap.js"
 import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
@@ -20,13 +21,9 @@ import { registerTrashEmails } from "./tools/trash-emails.js"
 import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 
 /**
- * Builds the server with the tools `level` allows, each opening its IMAP
- * connection from `env`.
+ * Builds the server with the tools `level` allows, all running on `imap`.
  */
-export function createServer(
-  level: AccessLevel,
-  env: Record<string, string | undefined>,
-): McpServer {
+export function createServer(level: AccessLevel, imap: Imap): McpServer {
   const server = new McpServer(
     {
       name: "imap-mcp",
@@ -36,16 +33,15 @@ export function createServer(
   )
   restrictToAccess(server, level)
 
-  const createClient = clientFactory(env)
-  registerCreateDraft(createClient, server)
-  registerSearchEmails(createClient, server)
-  registerGetEmail(createClient, server)
-  registerGetThread(createClient, server)
-  registerMarkEmails(createClient, server)
-  registerArchiveEmails(createClient, server)
-  registerMoveEmails(createClient, server)
-  registerTrashEmails(createClient, server)
-  registerUnsubscribeFromList(createClient, server)
+  registerCreateDraft(imap, server)
+  registerSearchEmails(imap, server)
+  registerGetEmail(imap, server)
+  registerGetThread(imap, server)
+  registerMarkEmails(imap, server)
+  registerArchiveEmails(imap, server)
+  registerMoveEmails(imap, server)
+  registerTrashEmails(imap, server)
+  registerUnsubscribeFromList(imap, server)
   return server
 }
 
@@ -61,7 +57,12 @@ export function main() {
     process.exit(2)
   }
   const missing = missingSettings(process.env)
-  const handle = serveStdio(() => createServer(access.level, process.env), {
+  // One IMAP connection for every tool call, shared by every server
+  // serveStdio builds, and logged out once the client closes stdin, so the
+  // open socket does not keep the process running.
+  const imap = sharedConnection(clientFactory(process.env))
+  process.stdin.on("end", () => void imap.close())
+  const handle = serveStdio(() => createServer(access.level, imap), {
     // serveStdio reports errors only here: a server that fails to build or a
     // rejected message would otherwise leave no trace.
     onerror: (error) => console.error(error),

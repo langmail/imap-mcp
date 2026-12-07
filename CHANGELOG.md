@@ -1,3 +1,10 @@
+# [2.1.0](https://github.com/langmail/imap-mcp/compare/v2.0.2...v2.1.0) (2026-12-07)
+
+
+### Features
+
+* **create_draft:** return a draftId that stays with the draft ([#96](https://github.com/langmail/imap-mcp/issues/96)) ([9943b31](https://github.com/langmail/imap-mcp/commit/9943b3127efee0b56d3589742d61bd147b422de1)), closes [#56](https://github.com/langmail/imap-mcp/issues/56)
+
 ## [2.0.2](https://github.com/langmail/imap-mcp/compare/v2.0.1...v2.0.2) (2026-12-04)
 
 

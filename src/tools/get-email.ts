@@ -22,7 +22,7 @@ import {
   SAFETY_LINE,
   textResult,
   type ToolResult,
-  withClient,
+  type Imap,
 } from "./imap.js"
 
 // Larger messages skip the download-and-clean path: attachments are inside
@@ -92,17 +92,14 @@ async function plainTextBody(
   return Buffer.concat(chunks).toString("utf8").trim() || null
 }
 
-export async function getEmail(
-  createClient: () => ImapFlow,
-  id: string,
-): Promise<ToolResult> {
+export async function getEmail(imap: Imap, id: string): Promise<ToolResult> {
   const ref = decodeMessageId(id)
   if (!ref) {
     return errorResult(
       `Not a message id: ${id}. Pass an id exactly as search_emails or get_thread printed it.`,
     )
   }
-  return withClient(createClient, async (client) => {
+  return imap(async (client) => {
     const located = await locateMessage(client, ref)
     if (!located) return notFound(id)
     await client.mailboxOpen(located.path, { readOnly: true })
@@ -168,10 +165,7 @@ export const GET_EMAIL_DESCRIPTION =
   "This tool never shows bcc. Fetching a message does not mark it read. " +
   SAFETY_LINE
 
-export function registerGetEmail(
-  createClient: () => ImapFlow,
-  server: McpServer,
-) {
+export function registerGetEmail(imap: Imap, server: McpServer) {
   server.registerTool(
     "get_email",
     {
@@ -180,6 +174,6 @@ export function registerGetEmail(
       inputSchema: z.object(getEmailShape),
       annotations: READ_ONLY,
     },
-    async ({ id }) => getEmail(createClient, id),
+    async ({ id }) => getEmail(imap, id),
   )
 }

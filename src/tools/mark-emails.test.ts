@@ -28,10 +28,7 @@ const stable = (emailId: string) => encodeMessageId({ kind: "stable", emailId })
 describe("mark_emails", () => {
   test("registers as an account write named mark_emails", () => {
     const server = { registerTool: vi.fn() }
-    registerMarkEmails(
-      fakeClient([]).createClient,
-      server as unknown as McpServer,
-    )
+    registerMarkEmails(fakeClient([]).imap, server as unknown as McpServer)
     expect(server.registerTool).toHaveBeenCalledWith(
       "mark_emails",
       expect.objectContaining({ annotations: ACCOUNT_WRITE }),
@@ -41,8 +38,8 @@ describe("mark_emails", () => {
 
   test("sets read and to-do, leaves starred alone, and moves nothing", async () => {
     const data = folders()
-    const { client, createClient } = fakeClient(data)
-    const result = await markEmails(createClient, {
+    const { client, imap } = fakeClient(data)
+    const result = await markEmails(imap, {
       ids: [stable("m1")],
       read: true,
       todo: true,
@@ -56,8 +53,8 @@ describe("mark_emails", () => {
 
   test("clears flags, and counts a message already so as unchanged", async () => {
     const data = folders()
-    const { client, createClient } = fakeClient(data)
-    const result = await markEmails(createClient, {
+    const { client, imap } = fakeClient(data)
+    const result = await markEmails(imap, {
       ids: [stable("m1"), stable("m2")],
       read: false,
       starred: false,
@@ -73,10 +70,10 @@ describe("mark_emails", () => {
   })
 
   test("a second identical call changes nothing and is not an error", async () => {
-    const { client, createClient } = fakeClient(folders())
-    await markEmails(createClient, { ids: [stable("m1")], starred: true })
+    const { client, imap } = fakeClient(folders())
+    await markEmails(imap, { ids: [stable("m1")], starred: true })
     client.commands.length = 0
-    const again = await markEmails(createClient, {
+    const again = await markEmails(imap, {
       ids: [stable("m1")],
       starred: true,
     })
@@ -94,8 +91,8 @@ describe("mark_emails", () => {
   test("names the ids whose to-do the server cannot keep", async () => {
     const data = folders()
     data[0].permanentFlags = ["\\Seen", "\\Flagged"]
-    const { createClient } = fakeClient(data)
-    const result = await markEmails(createClient, {
+    const { imap } = fakeClient(data)
+    const result = await markEmails(imap, {
       ids: [stable("m1")],
       todo: true,
     })
@@ -107,8 +104,8 @@ describe("mark_emails", () => {
   })
 
   test("without a flag, changes nothing", async () => {
-    const { client, createClient } = fakeClient(folders())
-    const result = await markEmails(createClient, { ids: [stable("m1")] })
+    const { client, imap } = fakeClient(folders())
+    const result = await markEmails(imap, { ids: [stable("m1")] })
     expect(result).toEqual({
       content: [
         {
@@ -124,8 +121,8 @@ describe("mark_emails", () => {
   test("a refused STORE is reported, not counted as marked", async () => {
     const data = folders()
     data[0].refuseWrites = true
-    const { createClient } = fakeClient(data)
-    const result = await markEmails(createClient, {
+    const { imap } = fakeClient(data)
+    const result = await markEmails(imap, {
       ids: [stable("m1")],
       read: true,
     })
@@ -138,8 +135,8 @@ describe("mark_emails", () => {
   test("marks a message in several folders once", async () => {
     const data = folders()
     data[1].messages.push(msg(5, "m1"))
-    const { createClient } = fakeClient(data)
-    const result = await markEmails(createClient, {
+    const { imap } = fakeClient(data)
+    const result = await markEmails(imap, {
       ids: [stable("m1")],
       starred: true,
     })

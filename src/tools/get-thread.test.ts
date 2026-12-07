@@ -129,10 +129,7 @@ const uidId = (path: string, uidValidity: string, uid: number) =>
 describe("get_thread", () => {
   test("registers as a read-only tool named get_thread", () => {
     const server = { registerTool: vi.fn() }
-    registerGetThread(
-      fakeClient([]).createClient,
-      server as unknown as McpServer,
-    )
+    registerGetThread(fakeClient([]).imap, server as unknown as McpServer)
     expect(server.registerTool).toHaveBeenCalledWith(
       "get_thread",
       expect.objectContaining({ annotations: READ_ONLY }),
@@ -141,9 +138,9 @@ describe("get_thread", () => {
   })
 
   test("by thread id: the conversation across folders, oldest first, the requested one marked", async () => {
-    const { client, createClient } = fakeClient(gmail())
+    const { client, imap } = fakeClient(gmail())
     const result = await getThread(
-      createClient,
+      imap,
       encodeMessageId({ kind: "stable", emailId: "m3" }),
     )
     const out = result.content[0].text
@@ -163,9 +160,9 @@ describe("get_thread", () => {
   })
 
   test("by headers: replies in Sent and later replies, not other mail", async () => {
-    const { client, createClient } = fakeClient(plain())
+    const { client, imap } = fakeClient(plain())
     const root = uidId("INBOX", "5", 1)
-    const out = (await getThread(createClient, root)).content[0].text
+    const out = (await getThread(imap, root)).content[0].text
     expect(out).toBe(
       [
         "3 message(s) in thread:",
@@ -199,9 +196,8 @@ describe("get_thread", () => {
   })
 
   test("by headers from the middle of a thread: parent and child found", async () => {
-    const { createClient } = fakeClient(plain())
-    const out = (await getThread(createClient, uidId("Sent", "6", 9)))
-      .content[0].text
+    const { imap } = fakeClient(plain())
+    const out = (await getThread(imap, uidId("Sent", "6", 9))).content[0].text
     expect(out).toMatch(/^3 message\(s\) in thread:/)
     expect(out).toContain("2. Re: Budget  ← requested")
   })
@@ -217,9 +213,8 @@ describe("get_thread", () => {
       messageId: "<r3@example.org>",
       inReplyTo: "<r2@example.com>",
     })
-    const { createClient } = fakeClient(withLater)
-    const out = (await getThread(createClient, uidId("INBOX", "5", 2)))
-      .content[0].text
+    const { imap } = fakeClient(withLater)
+    const out = (await getThread(imap, uidId("INBOX", "5", 2))).content[0].text
     const subjects = [...out.matchAll(/^\d+\. (.*)$/gm)].map((m) => m[1])
     expect(subjects).toEqual([
       "Budget",
@@ -230,23 +225,22 @@ describe("get_thread", () => {
   })
 
   test("a message without a Message-ID is a thread of one", async () => {
-    const { createClient } = fakeClient(plain())
-    const out = (await getThread(createClient, uidId("INBOX", "5", 4)))
-      .content[0].text
+    const { imap } = fakeClient(plain())
+    const out = (await getThread(imap, uidId("INBOX", "5", 4))).content[0].text
     expect(out).toMatch(
       /^1 message\(s\) in thread:\n\n1\. No id {2}← requested\n/,
     )
   })
 
   test("an unknown or malformed id is an error", async () => {
-    const { createClient } = fakeClient(gmail())
+    const { imap } = fakeClient(gmail())
     const missing = await getThread(
-      createClient,
+      imap,
       encodeMessageId({ kind: "stable", emailId: "nope" }),
     )
     expect(missing.isError).toBe(true)
     expect(missing.content[0].text).toContain("Thread not found for message")
-    const bad = await getThread(createClient, "garbage")
+    const bad = await getThread(imap, "garbage")
     expect(bad.isError).toBe(true)
     expect(bad.content[0].text).toContain("Not a message id")
   })

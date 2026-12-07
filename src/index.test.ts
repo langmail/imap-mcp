@@ -78,6 +78,7 @@ describe("main", () => {
   })
 
   afterEach(() => {
+    process.stdin.removeAllListeners("end")
     process.argv = argv
     delete process.env.MCP_ACCESS
     delete process.env.IMAP_TLS_REJECT_UNAUTHORIZED
@@ -105,21 +106,23 @@ describe("main", () => {
       { instructions: buildInstructions("everything") },
     )
 
-    // Every tool is registered with the same client factory
-    const createClient = vi.mocked(registerCreateDraft).mock.calls[0][0]
-    expect(vi.mocked(registerSearchEmails).mock.calls[0][0]).toBe(createClient)
-    expect(vi.mocked(registerGetEmail).mock.calls[0][0]).toBe(createClient)
-    expect(vi.mocked(registerGetThread).mock.calls[0][0]).toBe(createClient)
-    expect(vi.mocked(registerMarkEmails).mock.calls[0][0]).toBe(createClient)
-    expect(vi.mocked(registerArchiveEmails).mock.calls[0][0]).toBe(createClient)
-    expect(vi.mocked(registerMoveEmails).mock.calls[0][0]).toBe(createClient)
-    expect(vi.mocked(registerTrashEmails).mock.calls[0][0]).toBe(createClient)
-    expect(vi.mocked(registerUnsubscribeFromList).mock.calls[0][0]).toBe(
-      createClient,
-    )
+    // Every tool is registered with the same shared connection
+    const imap = vi.mocked(registerCreateDraft).mock.calls[0][0]
+    expect(vi.mocked(registerSearchEmails).mock.calls[0][0]).toBe(imap)
+    expect(vi.mocked(registerGetEmail).mock.calls[0][0]).toBe(imap)
+    expect(vi.mocked(registerGetThread).mock.calls[0][0]).toBe(imap)
+    expect(vi.mocked(registerMarkEmails).mock.calls[0][0]).toBe(imap)
+    expect(vi.mocked(registerArchiveEmails).mock.calls[0][0]).toBe(imap)
+    expect(vi.mocked(registerMoveEmails).mock.calls[0][0]).toBe(imap)
+    expect(vi.mocked(registerTrashEmails).mock.calls[0][0]).toBe(imap)
+    expect(vi.mocked(registerUnsubscribeFromList).mock.calls[0][0]).toBe(imap)
 
-    // Verify each tool call gets an IMAP client built from the environment
-    createClient()
+    // A second server, as after a discarded server/discover probe, shares it
+    await vi.mocked(serveStdio).mock.calls[0][0]({ era: "legacy" })
+    expect(vi.mocked(registerCreateDraft).mock.calls[1][0]).toBe(imap)
+
+    // The first tool call builds the IMAP client from the environment
+    await imap(async () => {})
     expect(ImapFlow).toHaveBeenCalledWith({
       host: "imap.example.com",
       port: 993,
@@ -136,11 +139,24 @@ describe("main", () => {
     const { main } = await import("./index.js")
     main()
     await buildServer()
-    const createClient = vi.mocked(registerCreateDraft).mock.calls[0][0]
-    createClient()
+    const imap = vi.mocked(registerCreateDraft).mock.calls[0][0]
+    await imap(async () => {})
     expect(ImapFlow).toHaveBeenCalledWith(
       expect.objectContaining({ tls: { rejectUnauthorized: false } }),
     )
+  })
+
+  it("logs out of the shared connection once stdin ends", async () => {
+    const { main } = await import("./index.js")
+    main()
+    await buildServer()
+    const imap = vi.mocked(registerCreateDraft).mock.calls[0][0]
+    await imap(async () => {})
+    const client = vi.mocked(ImapFlow).mock.instances[0]
+    vi.mocked(client.logout).mockResolvedValue(undefined)
+
+    process.stdin.emit("end")
+    await vi.waitFor(() => expect(client.logout).toHaveBeenCalledOnce())
   })
 
   it("defaults to everything and logs the level on stderr", async () => {
@@ -168,8 +184,8 @@ describe("main", () => {
     expect(stderr).toHaveBeenCalledWith(
       "imap-mcp started with access level everything; IMAP_HOST and IMAP_PASSWORD are not set, so every tool call fails until they are set",
     )
-    const createClient = vi.mocked(registerCreateDraft).mock.calls[0][0]
-    expect(() => createClient()).toThrow(
+    const imap = vi.mocked(registerCreateDraft).mock.calls[0][0]
+    await expect(imap(async () => {})).rejects.toThrow(
       "imap-mcp is not set up: IMAP_HOST and IMAP_PASSWORD are not set",
     )
     expect(ImapFlow).not.toHaveBeenCalled()

@@ -1,16 +1,21 @@
+import { randomUUID } from "node:crypto"
 import type { ImapFlow, ListResponse } from "imapflow"
 import { z } from "zod"
 import { McpServer } from "@modelcontextprotocol/server"
 
-import { errorMessage, withClient } from "./imap.js"
+import { errorMessage, type Imap } from "./imap.js"
+
+/**
+ * The keyword that carries a draft's id, as langmail-mcp's draft tools set
+ * it, so the draft keeps its id while it is edited and a keyword search of
+ * the Drafts folder finds it.
+ */
+export const draftIdKeyword = (draftId: string) => `$draftid:${draftId}`
 
 /** Folders tried in order when the server marks none as `\Drafts`. */
 const FALLBACK_DRAFTS_FOLDERS = ["INBOX.Drafts", "Drafts"]
 
-export function registerCreateDraft(
-  createClient: () => ImapFlow,
-  server: McpServer,
-) {
+export function registerCreateDraft(imap: Imap, server: McpServer) {
   server.registerTool(
     "create_draft",
     {
@@ -23,7 +28,7 @@ export function registerCreateDraft(
       }),
     },
     async ({ to, subject, body, from }) =>
-      withClient(createClient, async (client) => {
+      imap(async (client) => {
         const draftsPath = await openDraftsFolder(client)
 
         const message = [
@@ -34,8 +39,12 @@ export function registerCreateDraft(
           body,
         ].join("\r\n")
 
+        const draftId = randomUUID()
         try {
-          await client.append(draftsPath, message, ["\\Draft"])
+          await client.append(draftsPath, message, [
+            "\\Draft",
+            draftIdKeyword(draftId),
+          ])
         } catch (err) {
           throw new Error(`Failed to create draft: ${errorMessage(err)}`)
         }
@@ -44,7 +53,7 @@ export function registerCreateDraft(
           content: [
             {
               type: "text" as const,
-              text: `Draft created successfully for ${to}`,
+              text: `Draft created successfully for ${to}\ndraftId: ${draftId}`,
             },
           ],
         }

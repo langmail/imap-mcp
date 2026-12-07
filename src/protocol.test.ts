@@ -9,11 +9,13 @@ import {
 } from "@modelcontextprotocol/server"
 import { serveStdio } from "@modelcontextprotocol/server/stdio"
 
+import { clientFactory } from "./config.js"
 import { createServer } from "./index.js"
+import { sharedConnection } from "./tools/imap.js"
 import type { AccessLevel } from "./access.js"
 
 // No IMAP settings, so every tool call fails in-band without a network.
-const env = {}
+const imap = sharedConnection(clientFactory({}))
 
 let close: (() => Promise<void>) | undefined
 
@@ -24,7 +26,7 @@ afterEach(async () => {
 
 function serve(level: AccessLevel = "everything") {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
-  const handle = serveStdio(() => createServer(level, env), {
+  const handle = serveStdio(() => createServer(level, imap), {
     transport: serverSide,
   })
   close = () => handle.close()

@@ -3,7 +3,6 @@
 // non-destructive write; trash_emails carries that annotation. Shaped like
 // langmail-mcp's move_emails; the differences are in the description.
 
-import type { ImapFlow } from "imapflow"
 import { z } from "zod"
 import { McpServer } from "@modelcontextprotocol/server"
 
@@ -22,7 +21,7 @@ import {
   resolveMailbox,
   selectableFolders,
   type ToolResult,
-  withClient,
+  type Imap,
 } from "./imap.js"
 
 export const moveEmailsShape = {
@@ -40,7 +39,7 @@ export const moveEmailsShape = {
 }
 
 export async function moveEmails(
-  createClient: () => ImapFlow,
+  imap: Imap,
   args: { ids: string[]; mailbox: string },
 ): Promise<ToolResult> {
   const ids = uniqueIds(args.ids)
@@ -49,7 +48,7 @@ export async function moveEmails(
     `Moving to ${mailbox} is a delete. Use trash_emails instead. Nothing was moved.`,
   )
   if (mailbox.toLowerCase() === "trash") return trashRefusal
-  return withClient(createClient, async (client) => {
+  return imap(async (client) => {
     const resolved = resolveMailbox(
       await selectableFolders(client),
       mailbox,
@@ -83,10 +82,7 @@ export const MOVE_EMAILS_DESCRIPTION =
   "gets a new id. On a server with neither MOVE nor UIDPLUS, a folder holding other deleted messages is left alone and its ids are listed. To archive use archive_emails; to delete use trash_emails — this tool " +
   "refuses Trash. Reports how many messages moved and lists any id that could not be moved, with the reason."
 
-export function registerMoveEmails(
-  createClient: () => ImapFlow,
-  server: McpServer,
-) {
+export function registerMoveEmails(imap: Imap, server: McpServer) {
   server.registerTool(
     "move_emails",
     {
@@ -95,6 +91,6 @@ export function registerMoveEmails(
       inputSchema: z.object(moveEmailsShape),
       annotations: ACCOUNT_WRITE,
     },
-    async (args) => moveEmails(createClient, args),
+    async (args) => moveEmails(imap, args),
   )
 }
