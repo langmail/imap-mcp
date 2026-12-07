@@ -36,6 +36,44 @@ const ORIGINAL = [
 
 const ORIGINAL_ID = encodeMessageId({ kind: "stable", emailId: "m1" })
 
+const HTML_ORIGINAL = [
+  "From: Shop <news@example.org>",
+  "Reply-To: Support <help@example.org>",
+  "To: jane@example.com",
+  "Subject: Your order",
+  "Date: Mon, 05 Oct 2026 12:00:00 +0000",
+  "Message-ID: <order@example.org>",
+  "MIME-Version: 1.0",
+  'Content-Type: multipart/related; boundary="r"',
+  "",
+  "--r",
+  'Content-Type: text/html; charset="utf-8"',
+  "",
+  '<p>Your order <b>has shipped</b>.</p><img src="cid:logo@example.org">',
+  "--r",
+  "Content-Type: image/png",
+  "Content-ID: <logo@example.org>",
+  "Content-Disposition: inline",
+  "Content-Transfer-Encoding: base64",
+  "",
+  Buffer.from("PNGDATA").toString("base64"),
+  "--r--",
+  "",
+].join("\r\n")
+
+const SENT = [
+  "From: Jane <jane@example.com>",
+  "To: Omar Field <omar@example.org>",
+  "Subject: Proposal",
+  "Date: Mon, 05 Oct 2026 12:00:00 +0000",
+  "Message-ID: <sent@example.com>",
+  "",
+  "Here is the proposal.",
+].join("\r\n")
+
+const HTML_ID = encodeMessageId({ kind: "stable", emailId: "m2" })
+const SENT_ID = encodeMessageId({ kind: "stable", emailId: "m3" })
+
 function setup(extra: FakeFolder[] = []) {
   const drafts: FakeFolder = {
     path: "Drafts",
@@ -53,6 +91,22 @@ function setup(extra: FakeFolder[] = []) {
         from: "nadia@example.org",
         source: ORIGINAL,
       },
+      {
+        uid: 2,
+        emailId: "m2",
+        date: "2026-10-05T12:00:00Z",
+        subject: "Your order",
+        from: "news@example.org",
+        source: HTML_ORIGINAL,
+      },
+      {
+        uid: 3,
+        emailId: "m3",
+        date: "2026-10-05T12:00:00Z",
+        subject: "Proposal",
+        from: "jane@example.com",
+        source: SENT,
+      },
     ],
   }
   const fake = fakeClient(extra.length ? extra : [inbox, drafts])
@@ -65,7 +119,9 @@ function setup(extra: FakeFolder[] = []) {
   registerCreateDraft(fake.imap, server as unknown as McpServer)
   const run = (args: Args) => handler!(args)
   const staged = async (i = 0) =>
-    simpleParser(Buffer.from(drafts.messages[i].source ?? ""))
+    simpleParser(Buffer.from(drafts.messages[i].source ?? ""), {
+      keepCidLinks: true,
+    })
   return { ...fake, server, run, drafts, staged }
 }
 
@@ -299,6 +355,64 @@ describe("create_draft", () => {
     )
   })
 
+  test("a reply goes to Reply-To and quotes an HTML-only original as text and HTML", async () => {
+    const { run, staged } = setup()
+
+    await run({ inReplyTo: HTML_ID, text: "Thanks!", html: "<p>Thanks!</p>" })
+
+    const mail = await staged()
+    expect(addresses(mail.to)).toEqual(["help@example.org"])
+    expect(mail.text).toMatch(/wrote:\n\n> Your order \**has shipped\**\./)
+    expect(mail.html).toContain(
+      '<blockquote type="cite"><p>Your order <b>has shipped</b>.</p></blockquote>',
+    )
+  })
+
+  test("a follow-up to the account's own message goes to whom it went to", async () => {
+    const { run, staged } = setup()
+
+    await run({ inReplyTo: SENT_ID, text: "Any thoughts?" })
+
+    const mail = await staged()
+    expect(addresses(mail.to)).toEqual(["omar@example.org"])
+    expect(mail.subject).toBe("Re: Proposal")
+  })
+
+  test("quoteOriginal overrides the outsider rule either way", async () => {
+    const { run, staged } = setup()
+
+    await run({
+      inReplyTo: ORIGINAL_ID,
+      text: "For Kim.",
+      to: ["kim@example.com"],
+      quoteOriginal: true,
+    })
+    await run({ inReplyTo: ORIGINAL_ID, text: "Bare.", quoteOriginal: false })
+
+    expect((await staged(0)).text).toContain("> Can you send the Q2 figures?")
+    expect((await staged(1)).text?.trim()).toBe("Bare.")
+  })
+
+  test("a forward of an HTML-only original keeps its text, its html note and its inline image", async () => {
+    const { run, staged } = setup()
+
+    const result = await run({
+      forwardOf: HTML_ID,
+      to: ["kim@example.com"],
+      html: "<p>See <b>below</b></p>",
+    })
+
+    expect(result.content[0].text).toContain("body (text): See below")
+    const mail = await staged()
+    expect(mail.text).toMatch(/^See below\n\n---------- Forwarded message/)
+    expect(mail.text).toContain("has shipped")
+    expect(mail.html).toContain('src="cid:logo@example.org"')
+    expect(mail.html).not.toContain("data:image")
+    expect(mail.attachments).toMatchObject([
+      { cid: "logo@example.org", related: true },
+    ])
+  })
+
   test("a repeat with the same idempotencyKey stages no second draft", async () => {
     const { run, drafts } = setup()
     const args = { to: ["kim@example.com"], text: "Hi", idempotencyKey: "k1" }
@@ -309,6 +423,12 @@ describe("create_draft", () => {
 
     expect(second).toEqual(first)
     expect(drafts.messages).toHaveLength(2)
+
+    const refused = { to: ["bad"], text: "Hi", idempotencyKey: "k3" }
+    expect((await run(refused)).isError).toBe(true)
+    expect((await run({ ...refused, to: ["kim@example.com"] })).isError).toBe(
+      undefined,
+    )
   })
 
   test("returns a draftId that a keyword search of Drafts finds the draft by", async () => {

@@ -5,6 +5,9 @@
 
 import { randomUUID } from "node:crypto"
 import type { ImapFlow, ListResponse } from "imapflow"
+// A default import: langmail is a CommonJS (napi) module, and Node does not
+// find its named exports from ESM.
+import langmail from "langmail"
 import { simpleParser, type AddressObject, type ParsedMail } from "mailparser"
 import addressparser from "nodemailer/lib/addressparser"
 import MailComposer, {
@@ -235,9 +238,15 @@ function originalText(original: ParsedMail): { text: string; cut: boolean } {
     : { text, cut: false }
 }
 
-/** The original's HTML, or its text as HTML when it has none or is too long. */
+/**
+ * The original's HTML, or its text as HTML when it has none or is too long.
+ * Inline images go: the reply does not carry the parts they point at.
+ */
 function originalHtml(original: ParsedMail): string {
-  const html = typeof original.html === "string" ? original.html : ""
+  const html =
+    typeof original.html === "string"
+      ? original.html.replace(/<img\b[^>]*\bsrc=["']?cid:[^>]*>/gi, "")
+      : ""
   if (html && html.length <= MAX_QUOTE_CHARS) return html
   const { text, cut } = originalText(original)
   return textAsHtml(cut ? `${text}\n${SHORTENED}` : text)
@@ -325,7 +334,11 @@ function decodeAttachments(
   return decoded
 }
 
-/** The message an id points to, parsed, or undefined when it is gone. */
+/**
+ * The message an id points to, parsed, or undefined when it is gone. Inline
+ * images keep their cid: links, so a forward carries them as parts. An
+ * HTML-only message gets its text from langmail, as get_email shows it.
+ */
 async function readOriginal(
   client: ImapFlow,
   id: string,
@@ -341,8 +354,38 @@ async function readOriginal(
     { uid: true },
   )
   if (!msg || !msg.source) return undefined
-  return simpleParser(msg.source)
+  const parsed = await simpleParser(msg.source, { keepCidLinks: true })
+  if (!parsed.text?.trim() && parsed.html) parsed.text = htmlText(msg.source)
+  return parsed
 }
+
+/** A message's body as readable text, through langmail. */
+function htmlText(source: Buffer): string {
+  try {
+    return langmail
+      .preprocessWithOptions(source, {
+        maxBodyLength: MAX_BODY_CHARS,
+        stripQuotes: false,
+        stripSignature: false,
+      })
+      .body.trim()
+  } catch {
+    return ""
+  }
+}
+
+/** An HTML note as plain text, for the text part of a forward. */
+const noteText = (html: string) =>
+  html
+    .replace(/<br\s*\/?>|<\/(p|div|li|h\d)>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
 
 /** The parsed address fields, or an error naming the first invalid entry. */
 function parseRecipients(
@@ -458,6 +501,9 @@ export async function createDraft(
       )
       if (!explicit) {
         to = dedupe(sender, own)
+        // A follow-up to the account's own message goes to whom it went to,
+        // as mail clients do.
+        if (to.length === 0) to = dedupe(mailboxesOf(original.to), own)
         cc = args.replyAll
           ? dedupe(
               [...mailboxesOf(original.to), ...mailboxesOf(original.cc)],
@@ -467,7 +513,7 @@ export async function createDraft(
         if (to.length === 0 && cc.length > 0) [to, cc] = [cc, []]
         if (to.length === 0) {
           return errorResult(
-            `Cannot stage a reply to ${args.inReplyTo}: it leaves no recipient, since every address on it is the account's own. Pass \`to\` for a follow-up. ${NOTHING_STAGED}`,
+            `Cannot stage a reply to ${args.inReplyTo}: it leaves no recipient, since the account sent it to itself. Pass \`to\` for a follow-up. ${NOTHING_STAGED}`,
           )
         }
       }
@@ -511,7 +557,8 @@ export async function createDraft(
       }
       subject ??= prefixed("Fwd:", /^(fwd?|fw):/i, original.subject)
       const block = forwardBlock(original)
-      text = text !== undefined ? `${text}\n\n${block.text}` : block.text
+      const textNote = text ?? (html !== undefined ? noteText(html) : "")
+      text = textNote ? `${textNote}\n\n${block.text}` : block.text
       const note =
         html ?? (args.text !== undefined ? textAsHtml(args.text) : "")
       html = note ? `${note}\n<br>${block.html}` : block.html
