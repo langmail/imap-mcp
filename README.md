@@ -408,29 +408,34 @@ On servers without MOVE (RFC 6851), the three moving tools copy each message, ma
 
 Changes the mailbox. Access level: `no-send`.
 
-Creates a draft email message and saves it to the IMAP server's drafts folder.
+Composes a new message, a reply or a forward and saves it in your Drafts folder, marked as a read draft, for you to review and send from your mail app. Nothing is sent.
 
-**Parameters:**
+**Parameters** (`text` or `html` is required, except for a forward; recipients are required, except for a reply):
 
-- `to` (string, required): The recipient's email address
-- `subject` (string, required): The email subject line
-- `body` (string, required): The email body content
-- `from` (string, optional): The sender's email address (defaults to IMAP_USERNAME)
+- `to`, `cc`, `bcc` (string arrays, optional): up to 50 addresses each, bare (`person@example.com`) or `Name <person@example.com>`. Bcc stays on the draft, so your mail app sends to them too.
+- `subject` (string, optional): up to 500 characters; defaults to `Re: <original subject>` for a reply and `Fwd: <original subject>` for a forward
+- `text` (string, optional): plain-text body, up to 100,000 characters
+- `html` (string, optional): HTML body, up to 100,000 characters, saved as an alternative to `text`
+- `attachments` (array, optional): up to 10 files of `{ filename, content, mimeType? }`, with `content` the file's bytes in base64, 25 MB between them. `mimeType` is guessed from the filename when left out.
+- `inReplyTo` (string, optional): the id of the message to reply to, from `search_emails` or `get_thread`. The recipients (its Reply-To or sender), the subject and the `In-Reply-To` and `References` headers come from the original, so the draft sits in its conversation, and the original is quoted below your text.
+- `replyAll` (boolean, optional): with `inReplyTo`, also copies everyone the original was addressed to, except `IMAP_USERNAME`. Cannot be combined with `to`, `cc` or `bcc`.
+- `quoteOriginal` (boolean, optional): with `inReplyTo`, quotes the original. On by default, unless `to`, `cc` or `bcc` name someone who was not on the original; the result then says the quote was left off.
+- `forwardOf` (string, optional): the id of a message to forward. The draft gets the `Fwd:` subject, a "Forwarded message" block with the original's From, Date, Subject, To and Cc, its body and every file it carried, below `text` or `html` as a note. Needs recipients; cannot be combined with `inReplyTo`, `replyAll` or `quoteOriginal`.
+- `from` (string, optional): the sender, any address, bare or `Name <address>`; defaults to `IMAP_USERNAME`
+- `idempotencyKey` (string, optional): up to 200 characters; a repeat with the same key within 15 minutes, while the server runs, returns the first answer and saves no second draft
 
 **Example:**
 
 ```json
 {
-  "to": "recipient@example.com",
-  "subject": "Meeting Reminder",
-  "body": "Don't forget about our meeting tomorrow at 2 PM.",
-  "from": "sender@example.com"
+  "inReplyTo": "e.1784212345678901234",
+  "text": "Confirmed, the Q2 figures are final."
 }
 ```
 
 The tool saves the draft to the folder your server marks as the drafts folder (the `\Drafts` special-use attribute, RFC 6154), such as `[Gmail]/Drafts` on Gmail. If the server marks no folder that way, it tries `INBOX.Drafts`, then `Drafts`.
 
-The result confirms the recipient and ends with a `draftId: <id>` line. The id names the draft as saved: the draft carries it as the keyword `$draftid:<id>`, so a keyword search of the Drafts folder finds the draft by it. A mail client that saves an edited draft as a new message may leave the keyword behind.
+The result lists the sender, recipients, subject, attachments and a preview of the body, and a `draftId: <id>` line. The id names the draft as saved: the draft carries it as the keyword `$draftid:<id>`, so a keyword search of the Drafts folder finds the draft by it. A mail client that saves an edited draft as a new message may leave the keyword behind.
 
 ### `unsubscribe_from_list`
 
