@@ -1,3 +1,28 @@
+# [4.0.0](https://github.com/langmail/imap-mcp/compare/v3.0.0...v4.0.0) (2026-12-07)
+
+
+### Features
+
+* **create_draft:** stage replies, forwards, Cc, Bcc, HTML and attachments ([#101](https://github.com/langmail/imap-mcp/issues/101)) ([7772c1c](https://github.com/langmail/imap-mcp/commit/7772c1cd4af6f526f7e9d7396916cf23a7340dd4)), closes [#46](https://github.com/langmail/imap-mcp/issues/46) [#46](https://github.com/langmail/imap-mcp/issues/46)
+
+
+### BREAKING CHANGES
+
+* **create_draft:** create_draft's `to` is now a list of addresses and `body`
+is now `text`. Configs and prompts that pass a single `to` string or
+`body` must switch to `to: ["…"]` and `text`. Refusals are now tool errors
+instead of thrown errors.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GUiShHgnVEy2SEGEWVdDHT
+
+* fix(create_draft): quote and forward HTML-only mail, keep inline images
+
+An HTML-only original now gets its text from langmail for the quote and
+the forward's text part, forwarded inline images keep their cid: links,
+an html-only forward note reaches the text part, and a follow-up to the
+account's own message goes to whom it was sent.
+
 # [3.0.0](https://github.com/langmail/imap-mcp/compare/v2.2.0...v3.0.0) (2026-12-07)
 
 
