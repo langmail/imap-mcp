@@ -39,9 +39,14 @@ const setup = (
     { path: "INBOX", messages: [msg], ...folder },
     { path: "Spam", specialUse: "\\Junk", messages: [] },
   ]
-  const { client, createClient } = fakeClient(folders)
+  const { client, imap } = fakeClient(folders)
   const calls: [string, string][] = []
+  let connectionFree = false
   const sendHop: SendHop = vi.fn(async (url, method) => {
+    // Another tool call gets the shared connection while the POST is out;
+    // were it still held, this would never settle.
+    await imap(async () => {})
+    connectionFree = true
     calls.push([url, method])
     const r = responses[url]
     if (!r) throw new Error(`unexpected ${url}`)
@@ -50,17 +55,24 @@ const setup = (
   })
   const run = (args: { confirmNotification?: boolean } = {}) =>
     unsubscribeFromList(
-      { createClient, sendHop },
+      { imap, sendHop },
       { id: encodeMessageId({ kind: "stable", emailId: "m1" }), ...args },
     )
-  return { calls, client, run, folders, sendHop }
+  return {
+    calls,
+    client,
+    run,
+    folders,
+    sendHop,
+    connectionFree: () => connectionFree,
+  }
 }
 
 const text = (r: { content: { text: string }[] }) => r.content[0].text
 
 describe("unsubscribeFromList", () => {
   test("POSTs one-click and reports an accepted request, never 'unsubscribed'", async () => {
-    const { calls, run, client, sendHop } = setup(message(), {
+    const { calls, run, client, connectionFree } = setup(message(), {
       "https://news.example.com/unsubscribe?t=secret": {
         body: `<html><body><h1>Done</h1>${"x".repeat(500)}</body></html>`,
         location: null,
@@ -82,11 +94,9 @@ describe("unsubscribeFromList", () => {
     expect(out).toContain("does not prove the subscription has ended")
     expect(out).toContain("This copy was delivered to jo@example.com.")
     expect(out).not.toMatch(/\bunsubscribed\b/i)
-    // The IMAP session is closed before the POST goes out.
+    // The shared IMAP connection is free again before the POST goes out.
     expect(client.mailboxOpen).toHaveBeenCalledWith("INBOX", { readOnly: true })
-    expect(client.logout.mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(sendHop).mock.invocationCallOrder[0],
-    )
+    expect(connectionFree()).toBe(true)
   })
 
   test("a non-2xx answer is an error with the link and address for the user", async () => {
@@ -280,18 +290,15 @@ describe("unsubscribeFromList", () => {
   })
 
   test("an unknown or malformed id sends nothing", async () => {
-    const { createClient } = fakeClient([{ path: "INBOX", messages: [] }])
+    const { imap } = fakeClient([{ path: "INBOX", messages: [] }])
     const sendHop = vi.fn()
     const gone = await unsubscribeFromList(
-      { createClient, sendHop },
+      { imap, sendHop },
       { id: encodeMessageId({ kind: "stable", emailId: "nope" }) },
     )
     expect(gone.isError).toBe(true)
     expect(text(gone)).toContain("Email not found")
-    const bad = await unsubscribeFromList(
-      { createClient, sendHop },
-      { id: "garbage" },
-    )
+    const bad = await unsubscribeFromList({ imap, sendHop }, { id: "garbage" })
     expect(text(bad)).toContain("Not a message id: garbage. Nothing was sent.")
     expect(sendHop).not.toHaveBeenCalled()
   })
@@ -301,7 +308,7 @@ describe("registerUnsubscribeFromList", () => {
   test("registers langmail-mcp's name, title, inputs and annotations", () => {
     const registerTool = vi.fn()
     const server = { registerTool } as unknown as McpServer
-    registerUnsubscribeFromList(() => ({}) as never, server)
+    registerUnsubscribeFromList({} as never, server)
     const [name, config] = registerTool.mock.calls[0]
     expect(name).toBe("unsubscribe_from_list")
     expect(config.title).toBe("Unsubscribe from mailing list")

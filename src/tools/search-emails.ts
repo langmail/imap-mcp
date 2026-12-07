@@ -23,7 +23,7 @@ import {
   textResult,
   TODO_KEYWORD,
   type ToolResult,
-  withClient,
+  type Imap,
 } from "./imap.js"
 
 // The largest page a caller can ask for.
@@ -347,7 +347,7 @@ function matchHeader(opts: {
 }
 
 export async function searchEmails(
-  createClient: () => ImapFlow,
+  imap: Imap,
   args: SearchEmailsArgs,
 ): Promise<ToolResult> {
   const terms = args.query
@@ -366,7 +366,7 @@ export async function searchEmails(
     if (cursor.search !== search) return errorResult(OTHER_SEARCH_MESSAGE)
   }
 
-  return withClient(createClient, async (client) => {
+  return imap(async (client) => {
     let folders = await selectableFolders(client)
     if (args.mailbox) {
       const resolved = resolveMailbox(folders, args.mailbox)
@@ -429,10 +429,7 @@ export const SEARCH_EMAILS_DESCRIPTION =
   "Searching never marks anything read. " +
   SAFETY_LINE
 
-export function registerSearchEmails(
-  createClient: () => ImapFlow,
-  server: McpServer,
-) {
+export function registerSearchEmails(imap: Imap, server: McpServer) {
   server.registerTool(
     "search_emails",
     {
@@ -446,7 +443,7 @@ export function registerSearchEmails(
       // "at least one filter" rule.
       const parsed = searchEmailsInput.safeParse(args)
       if (!parsed.success) return errorResult(NO_FILTER_MESSAGE)
-      return searchEmails(createClient, parsed.data)
+      return searchEmails(imap, parsed.data)
     },
   )
 }

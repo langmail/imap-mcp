@@ -5,7 +5,6 @@
 // and nothing moves. Shaped like langmail-mcp's mark_emails; the
 // differences are in the description.
 
-import type { ImapFlow } from "imapflow"
 import { z } from "zod/v4"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 
@@ -25,7 +24,7 @@ import {
   TODO_KEYWORD,
   type ToolResult,
   uidRanges,
-  withClient,
+  type Imap,
 } from "./imap.js"
 
 export const markEmailsShape = {
@@ -66,7 +65,7 @@ const FLAGS = {
 } as const
 
 export async function markEmails(
-  createClient: () => ImapFlow,
+  imap: Imap,
   args: MarkEmailsArgs,
 ): Promise<ToolResult> {
   const wanted: { flag: string; set: boolean }[] = []
@@ -85,7 +84,7 @@ export async function markEmails(
     )
   }
   const ids = uniqueIds(args.ids)
-  return withClient(createClient, async (client) => {
+  return imap(async (client) => {
     const located = await locateMessages(client, ids)
     const changed = new Set<string>()
     const failed = new Map<string, string>()
@@ -181,10 +180,7 @@ export const MARK_EMAILS_DESCRIPTION =
   `${TODO_KEYWORD} keyword, which a server that keeps no custom keywords cannot store. ` +
   "Reports how many messages were marked and lists any id that could not be marked, with the reason."
 
-export function registerMarkEmails(
-  createClient: () => ImapFlow,
-  server: McpServer,
-) {
+export function registerMarkEmails(imap: Imap, server: McpServer) {
   server.registerTool(
     "mark_emails",
     {
@@ -193,6 +189,6 @@ export function registerMarkEmails(
       inputSchema: markEmailsShape,
       annotations: ACCOUNT_WRITE,
     },
-    async (args) => markEmails(createClient, args),
+    async (args) => markEmails(imap, args),
   )
 }

@@ -13,6 +13,7 @@ import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerMoveEmails } from "./tools/move-emails.js"
 import { registerTrashEmails } from "./tools/trash-emails.js"
 import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
+import { sharedConnection } from "./tools/imap.js"
 
 function registeredTools(): string[] {
   const names: string[] = []
@@ -20,16 +21,16 @@ function registeredTools(): string[] {
     tool: vi.fn((name: string) => names.push(name)),
     registerTool: vi.fn((name: string) => names.push(name)),
   } as unknown as McpServer
-  const createClient = () => ({}) as ImapFlow
-  registerCreateDraft(createClient, server)
-  registerSearchEmails(createClient, server)
-  registerGetEmail(createClient, server)
-  registerGetThread(createClient, server)
-  registerMarkEmails(createClient, server)
-  registerArchiveEmails(createClient, server)
-  registerMoveEmails(createClient, server)
-  registerTrashEmails(createClient, server)
-  registerUnsubscribeFromList(createClient, server)
+  const imap = sharedConnection(() => ({}) as ImapFlow)
+  registerCreateDraft(imap, server)
+  registerSearchEmails(imap, server)
+  registerGetEmail(imap, server)
+  registerGetThread(imap, server)
+  registerMarkEmails(imap, server)
+  registerArchiveEmails(imap, server)
+  registerMoveEmails(imap, server)
+  registerTrashEmails(imap, server)
+  registerUnsubscribeFromList(imap, server)
   return names
 }
 

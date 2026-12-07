@@ -4,7 +4,6 @@
 // this. Shaped like langmail-mcp's trash_emails; the differences are in the
 // description. Permanent deletion is deliberately not offered.
 
-import type { ImapFlow } from "imapflow"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 
 import {
@@ -21,15 +20,15 @@ import {
   findPlace,
   selectableFolders,
   type ToolResult,
-  withClient,
+  type Imap,
 } from "./imap.js"
 
 export async function trashEmails(
-  createClient: () => ImapFlow,
+  imap: Imap,
   args: { ids: string[] },
 ): Promise<ToolResult> {
   const ids = uniqueIds(args.ids)
-  return withClient(createClient, async (client) => {
+  return imap(async (client) => {
     const trash = findPlace(await selectableFolders(client), "Trash")
     if (!trash) {
       return errorResult(
@@ -60,10 +59,7 @@ export const TRASH_EMAILS_DESCRIPTION =
   "(OBJECTID or Gmail) a trashed message gets a new id. On a server with neither MOVE nor UIDPLUS, a folder holding other deleted messages is left alone and its ids are listed. Reports how many messages were trashed " +
   "and lists any id that could not be trashed, with the reason."
 
-export function registerTrashEmails(
-  createClient: () => ImapFlow,
-  server: McpServer,
-) {
+export function registerTrashEmails(imap: Imap, server: McpServer) {
   server.registerTool(
     "trash_emails",
     {
@@ -72,6 +68,6 @@ export function registerTrashEmails(
       inputSchema: idsShape,
       annotations: ACCOUNT_DESTRUCTIVE,
     },
-    async (args) => trashEmails(createClient, args),
+    async (args) => trashEmails(imap, args),
   )
 }
