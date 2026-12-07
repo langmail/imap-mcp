@@ -14,8 +14,8 @@ import MailComposer, {
   type MailComposerAttachment,
   type MailComposerOptions,
 } from "nodemailer/lib/mail-composer"
-import { z } from "zod/v4"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { z } from "zod"
+import { McpServer } from "@modelcontextprotocol/server"
 
 import {
   ACCOUNT_WRITE,
@@ -149,9 +149,7 @@ export const createDraftShape = {
     ),
 }
 
-type CreateDraftArgs = {
-  [K in keyof typeof createDraftShape]: z.infer<(typeof createDraftShape)[K]>
-}
+type CreateDraftArgs = z.infer<z.ZodObject<typeof createDraftShape>>
 
 export const CREATE_DRAFT_DESCRIPTION =
   "Compose a message and stage it in the user's Drafts folder without sending it: a new message, a reply (inReplyTo) or a forward (forwardOf). " +
@@ -653,7 +651,7 @@ export function registerCreateDraft(imap: Imap, server: McpServer) {
     {
       title: "Create draft",
       description: CREATE_DRAFT_DESCRIPTION,
-      inputSchema: createDraftShape,
+      inputSchema: z.object(createDraftShape),
       annotations: ACCOUNT_WRITE,
     },
     async (args) => {

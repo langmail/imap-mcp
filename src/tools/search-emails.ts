@@ -4,8 +4,8 @@
 
 import { createHash } from "node:crypto"
 import type { ImapFlow, ListResponse, SearchObject } from "imapflow"
-import { z } from "zod/v4"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { z } from "zod"
+import { McpServer } from "@modelcontextprotocol/server"
 
 import {
   errorResult,
@@ -34,19 +34,24 @@ const MAX_QUERY_TERMS = 10
 const QUERY_DESCRIPTION =
   'Free-text search over subject, body, and addresses (IMAP SEARCH TEXT: every header counts, and most servers match a term anywhere inside a word, so "art" finds "party"). Terms are OR\'d — a message matches if it contains ANY term. Messages containing every term come first, then the rest ranked by how many terms they contain, across all pages (each hit shows matched: X/N terms). Wrap a phrase in double quotes to match only messages holding those words next to each other, in that order. Narrow with from/after/before/read/starred/todo, not by adding terms; only the first 10 terms are used.'
 
+// A UTC ISO-8601 timestamp whose seconds may be left out, as zod 3 accepted
+// it: zod 4.6 and later require seconds, and an agent writing
+// "2026-04-01T09:30Z" should not get a validation error for it.
+const UTC_TIMESTAMP = z
+  .string()
+  .regex(
+    /^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/,
+    "Invalid ISO datetime",
+  )
+  .meta({ format: "date-time" })
+
 export const searchEmailsShape = {
-  after: z.iso
-    .datetime()
-    .optional()
-    .describe(
-      'Only messages received on/after this UTC ISO-8601 timestamp, e.g. "2026-04-01T00:00:00Z" (start of "last 3 months"). Filters the RECEIVED date, not any date the message talks about: a confirmation arrives before the event it confirms, so for an event-anchored request ("yesterday\'s show", "last week\'s flight") start the window a booking lead time — days to weeks — before the event rather than on the event day.',
-    ),
-  before: z.iso
-    .datetime()
-    .optional()
-    .describe(
-      'Only messages received strictly before this UTC ISO-8601 timestamp, e.g. "2026-07-01T00:00:00Z". Filters the received date; for an event-anchored request, end the window at the event rather than bounding it to the event day.',
-    ),
+  after: UTC_TIMESTAMP.optional().describe(
+    'Only messages received on/after this UTC ISO-8601 timestamp, e.g. "2026-04-01T00:00:00Z" (start of "last 3 months"). Filters the RECEIVED date, not any date the message talks about: a confirmation arrives before the event it confirms, so for an event-anchored request ("yesterday\'s show", "last week\'s flight") start the window a booking lead time — days to weeks — before the event rather than on the event day.',
+  ),
+  before: UTC_TIMESTAMP.optional().describe(
+    'Only messages received strictly before this UTC ISO-8601 timestamp, e.g. "2026-07-01T00:00:00Z". Filters the received date; for an event-anchored request, end the window at the event rather than bounding it to the event day.',
+  ),
   cursor: z
     .string()
     .min(1)
@@ -435,7 +440,7 @@ export function registerSearchEmails(imap: Imap, server: McpServer) {
     {
       title: "Search emails",
       description: SEARCH_EMAILS_DESCRIPTION,
-      inputSchema: searchEmailsShape,
+      inputSchema: z.object(searchEmailsShape),
       annotations: READ_ONLY,
     },
     async (args) => {

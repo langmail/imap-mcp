@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { simpleParser } from "mailparser"
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import type { McpServer } from "@modelcontextprotocol/server"
 
 import { createDraftShape, registerCreateDraft } from "./create-draft.js"
 import { fakeClient, type FakeFolder } from "./fake-imap.js"

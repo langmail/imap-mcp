@@ -15,11 +15,7 @@
 // step.
 
 import { parseArgs } from "node:util"
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
-import {
-  CallToolRequestSchema,
-  type CallToolResult,
-} from "@modelcontextprotocol/sdk/types.js"
+import type { CallToolResult, McpServer } from "@modelcontextprotocol/server"
 
 export type AccessLevel = "read-only" | "no-send" | "everything"
 
@@ -100,8 +96,8 @@ export const refusalText = (tool: string, level: AccessLevel): string =>
   `${tool} is not available: the user started this server with ${NAMES[level]} access${ALLOWS[level]}. Nothing was changed or sent. The user can change the access level by restarting the server with the --access option.`
 
 type Register = (name: string, ...rest: unknown[]) => { disable(): void }
-type SetRequestHandler = (schema: unknown, handler: unknown) => void
-type CallHandler = (request: unknown, extra: unknown) => unknown
+type SetRequestHandler = (method: string, ...rest: unknown[]) => void
+type CallHandler = (request: unknown, ctx: unknown) => unknown
 
 /**
  * Offers only the tools `level` allows. Call right after constructing the
@@ -128,9 +124,6 @@ export function restrictToAccess(server: McpServer, level: AccessLevel) {
       return registered
     }
   }
-  server.tool = restrict(
-    server.tool.bind(server) as Register,
-  ) as unknown as typeof server.tool
   server.registerTool = restrict(
     server.registerTool.bind(server) as Register,
   ) as unknown as typeof server.registerTool
@@ -141,13 +134,15 @@ export function restrictToAccess(server: McpServer, level: AccessLevel) {
   const setRequestHandler = lowLevel.setRequestHandler.bind(
     lowLevel,
   ) as SetRequestHandler
-  const patched: SetRequestHandler = (schema, handler) => {
-    if (schema !== CallToolRequestSchema) {
-      setRequestHandler(schema, handler)
+  const patched: SetRequestHandler = (method, ...rest) => {
+    if (method !== "tools/call") {
+      setRequestHandler(method, ...rest)
       return
     }
-    const call = handler as CallHandler
-    setRequestHandler(schema, (request: unknown, extra: unknown) => {
+    // The handler comes last, after an optional schemas argument.
+    const before = rest.slice(0, -1)
+    const call = rest[rest.length - 1] as CallHandler
+    setRequestHandler(method, ...before, (request: unknown, ctx: unknown) => {
       const name = (request as { params?: { name?: unknown } }).params?.name
       if (typeof name === "string" && excluded.has(name)) {
         const result: CallToolResult = {
@@ -156,7 +151,7 @@ export function restrictToAccess(server: McpServer, level: AccessLevel) {
         }
         return result
       }
-      return call(request, extra)
+      return call(request, ctx)
     })
   }
   lowLevel.setRequestHandler =

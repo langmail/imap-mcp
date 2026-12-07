@@ -3,8 +3,9 @@
 // other folder they are in alone. Shaped like langmail-mcp's archive_emails;
 // the differences are in the description.
 
+import { z } from "zod"
 import type { ImapFlow, ListResponse } from "imapflow"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { McpServer } from "@modelcontextprotocol/server"
 
 import {
   copiesOutside,
@@ -91,7 +92,7 @@ export function registerArchiveEmails(imap: Imap, server: McpServer) {
     {
       title: "Archive emails",
       description: ARCHIVE_EMAILS_DESCRIPTION,
-      inputSchema: idsShape,
+      inputSchema: z.object(idsShape),
       annotations: ACCOUNT_WRITE,
     },
     async (args) => archiveEmails(imap, args),

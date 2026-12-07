@@ -3,13 +3,13 @@
 import { realpathSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import "dotenv/config"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
+import { McpServer } from "@modelcontextprotocol/server"
+import { serveStdio } from "@modelcontextprotocol/server/stdio"
 
-import { parseAccess, restrictToAccess } from "./access.js"
+import { type AccessLevel, parseAccess, restrictToAccess } from "./access.js"
 import { clientFactory, missingSettings, startLine } from "./config.js"
 import { buildInstructions } from "./instructions.js"
-import { sharedConnection } from "./tools/imap.js"
+import { type Imap, sharedConnection } from "./tools/imap.js"
 import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
@@ -20,26 +20,19 @@ import { registerSearchEmails } from "./tools/search-emails.js"
 import { registerTrashEmails } from "./tools/trash-emails.js"
 import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 
-export async function main() {
-  const access = parseAccess(process.argv.slice(2), process.env)
-  if (!access.ok) {
-    console.error(access.message)
-    process.exit(2)
-  }
+/**
+ * Builds the server with the tools `level` allows, all running on `imap`.
+ */
+export function createServer(level: AccessLevel, imap: Imap): McpServer {
   const server = new McpServer(
     {
       name: "imap-mcp",
       version: "0.1.0",
     },
-    { instructions: buildInstructions(access.level) },
+    { instructions: buildInstructions(level) },
   )
-  restrictToAccess(server, access.level)
+  restrictToAccess(server, level)
 
-  const missing = missingSettings(process.env)
-  // One IMAP connection for every tool call, logged out once the client
-  // closes stdin, so the open socket does not keep the process running.
-  const imap = sharedConnection(clientFactory(process.env))
-  process.stdin.on("end", () => void imap.close())
   registerCreateDraft(imap, server)
   registerSearchEmails(imap, server)
   registerGetEmail(imap, server)
@@ -49,12 +42,34 @@ export async function main() {
   registerMoveEmails(imap, server)
   registerTrashEmails(imap, server)
   registerUnsubscribeFromList(imap, server)
+  return server
+}
 
-  // Start receiving messages on stdin and sending messages on stdout
-  const transport = new StdioServerTransport()
-  await server.connect(transport)
+/**
+ * Serves MCP on stdin and stdout. serveStdio answers 2026-07-28 clients and
+ * 2025-era clients alike, building one server for the connection once the
+ * opening message names the revision.
+ */
+export function main() {
+  const access = parseAccess(process.argv.slice(2), process.env)
+  if (!access.ok) {
+    console.error(access.message)
+    process.exit(2)
+  }
+  const missing = missingSettings(process.env)
+  // One IMAP connection for every tool call, shared by every server
+  // serveStdio builds, and logged out once the client closes stdin, so the
+  // open socket does not keep the process running.
+  const imap = sharedConnection(clientFactory(process.env))
+  process.stdin.on("end", () => void imap.close())
+  const handle = serveStdio(() => createServer(access.level, imap), {
+    // serveStdio reports errors only here: a server that fails to build or a
+    // rejected message would otherwise leave no trace.
+    onerror: (error) => console.error(error),
+  })
   // stdout is the MCP transport, so the log goes to stderr.
   console.error(startLine(access.level, missing))
+  return handle
 }
 
 /**

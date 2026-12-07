@@ -5,8 +5,8 @@
 // and nothing moves. Shaped like langmail-mcp's mark_emails; the
 // differences are in the description.
 
-import { z } from "zod/v4"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { z } from "zod"
+import { McpServer } from "@modelcontextprotocol/server"
 
 import {
   byFolder,
@@ -186,7 +186,7 @@ export function registerMarkEmails(imap: Imap, server: McpServer) {
     {
       title: "Mark emails read, to-do or starred",
       description: MARK_EMAILS_DESCRIPTION,
-      inputSchema: markEmailsShape,
+      inputSchema: z.object(markEmailsShape),
       annotations: ACCOUNT_WRITE,
     },
     async (args) => markEmails(imap, args),

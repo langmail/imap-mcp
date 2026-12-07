@@ -4,7 +4,7 @@
 // result line. Shaped like langmail-mcp's file-emails-common.
 
 import type { ImapFlow, ListResponse } from "imapflow"
-import { z } from "zod/v4"
+import { z } from "zod"
 
 import {
   decodeMessageId,

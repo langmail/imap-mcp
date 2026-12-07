@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest"
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import type { McpServer } from "@modelcontextprotocol/server"
+import { z } from "zod"
 
 import { fakeClient, type FakeFolder } from "./fake-imap.js"
 import { encodeMessageId, READ_ONLY, uidRanges } from "./imap.js"
@@ -8,6 +9,7 @@ import {
   registerSearchEmails,
   type SearchEmailsArgs,
   searchEmails,
+  searchEmailsShape,
 } from "./search-emails.js"
 
 const gmail = (): FakeFolder[] => [
@@ -357,5 +359,22 @@ describe("search_emails", () => {
       "example corp",
       "2026",
     ])
+  })
+})
+
+describe("searchEmailsShape", () => {
+  const after = (value: string) =>
+    z.object(searchEmailsShape).safeParse({ after: value }).success
+
+  test("takes a UTC timestamp with or without seconds", () => {
+    expect(after("2026-04-01T09:30Z")).toBe(true)
+    expect(after("2026-04-01T09:30:00Z")).toBe(true)
+    expect(after("2026-04-01T09:30:00.5Z")).toBe(true)
+  })
+
+  test("refuses a date alone, an offset and an impossible day", () => {
+    expect(after("2026-04-01")).toBe(false)
+    expect(after("2026-04-01T09:30:00+02:00")).toBe(false)
+    expect(after("2026-02-30T00:00:00Z")).toBe(false)
   })
 })
