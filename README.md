@@ -224,7 +224,7 @@ For example, to start the server read-only:
 
 ### Credentials
 
-Your username and password stay in your MCP client's configuration (or a `.env` file) on your computer, and imap-mcp sends them only to `IMAP_HOST` and, when it is set, `SMTP_HOST`. Use an app password, never your account password, wherever your provider offers one: it gives IMAP access only, and you can revoke it without changing your account password. Providers that allow only OAuth login over IMAP, such as Outlook.com, don't work ([Supported providers](#supported-providers)).
+Your username and password stay in your MCP client's configuration (or a `.env` file) on your computer, and imap-mcp sends them only to `IMAP_HOST` and, when it is set, `SMTP_HOST`. Use an app password, never your account password, wherever your provider offers one: it gives mail access (IMAP, and SMTP where `SMTP_PASSWORD` is unset) and not your whole account, and you can revoke it without changing your account password. Providers that allow only OAuth login over IMAP, such as Outlook.com, don't work ([Supported providers](#supported-providers)).
 
 ### TLS certificates
 
@@ -419,7 +419,7 @@ On servers without MOVE (RFC 6851), the three moving tools copy each message, ma
 
 Changes the mailbox. Access level: `no-send`.
 
-Composes a new message, a reply or a forward and saves it in your Drafts folder, marked as a read draft, for you to review and send from your mail app. Nothing is sent.
+Composes a new message, a reply or a forward and saves it in your Drafts folder, marked as a read draft, for you to review and send from your mail app, or with `send_draft` when `SMTP_HOST` is set. Nothing is sent.
 
 **Parameters** (`text` or `html` is required, except for a forward; recipients are required, except for a reply):
 

@@ -32,7 +32,11 @@ function registeredTools(withSend = false): string[] {
   registerTrashEmails(imap, server)
   registerUnsubscribeFromList(imap, server)
   if (withSend) {
-    registerSendDraft(imap, { sendMail: async () => ({}) }, server)
+    registerSendDraft(
+      imap,
+      { verify: async () => true, sendMail: async () => ({}) },
+      server,
+    )
   }
   return names
 }

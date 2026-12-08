@@ -54,6 +54,7 @@ function setup(
     /** The SMTP server files its own copy in Sent, as Gmail does. */
     filesSent?: boolean
     sendMail?: Smtp["sendMail"]
+    verify?: Smtp["verify"]
   } = {},
 ) {
   const drafts: FakeFolder = {
@@ -97,12 +98,14 @@ function setup(
       handler = h
     }),
   } as unknown as McpServer
-  registerSendDraft(fake.imap, { sendMail }, server, [0, 0])
+  const verify = vi.fn(opts.verify ?? (async () => true))
+  registerSendDraft(fake.imap, { verify, sendMail }, server, [0, 0])
   return {
     send: (args: { draftId: string; idempotencyKey?: string }) =>
       handler!(args),
     config: () => config,
     sendMail,
+    verify,
     drafts,
     sent,
     commands: fake.client.commands,
@@ -128,7 +131,7 @@ describe("send_draft", () => {
     expect(text(result)).toContain("bcc: boss@example.com, audit@example.com")
     expect(text(result)).toContain("subject: Proposal")
     expect(text(result)).toContain("threading: In-Reply-To/References set")
-    expect(text(result)).toContain("body: Here is the proposal.")
+    expect(text(result)).toContain("body (text): Here is the proposal.")
     expect(text(result)).toMatch(/The message is in Sent\.$/)
     expect(text(result)).not.toMatch(/messageId|threadId|blobId/)
 
@@ -220,6 +223,19 @@ describe("send_draft", () => {
     expect(restarted.sendMail).not.toHaveBeenCalled()
   })
 
+  test("replays an answer that says filing failed, without sending again", async () => {
+    const t = setup()
+    t.sent.refuseWrites = true
+    const drafts = t.drafts
+    drafts.refuseWrites = true
+    const first = await t.send({ draftId: "d1", idempotencyKey: "k" })
+    expect(first.isError).toBe(true)
+    expect(text(first)).toContain("The message went out, but filing it failed")
+    const second = await t.send({ draftId: "d1", idempotencyKey: "k" })
+    expect(second).toEqual(first)
+    expect(t.sendMail).toHaveBeenCalledTimes(1)
+  })
+
   test("replays the first answer for the same idempotencyKey", async () => {
     const t = setup()
     const first = await t.send({ draftId: "d1", idempotencyKey: "k" })
@@ -273,10 +289,50 @@ describe("send_draft", () => {
     expect(t.sent.messages).toHaveLength(0)
   })
 
+  test("leaves the draft untouched when the SMTP server cannot be reached", async () => {
+    const t = setup({
+      verify: async () => {
+        throw Object.assign(new Error("Greeting never received"), {
+          code: "ETIMEDOUT",
+          command: "CONN",
+          timeoutType: "GREETING_TIMEOUT",
+        })
+      },
+    })
+    const result = await t.send({ draftId: "d1" })
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain("Cannot reach the SMTP server")
+    expect(text(result)).toContain("Nothing was sent; it is still a draft")
+    expect(t.sendMail).not.toHaveBeenCalled()
+    expect(t.drafts.messages[0].flags).not.toContain(SENDING_KEYWORD)
+    // Once the settings are fixed, the draft goes out.
+    t.verify.mockResolvedValue(true)
+    expect((await t.send({ draftId: "d1" })).isError).toBeUndefined()
+  })
+
+  test("treats a timeout before the session started as nothing sent", async () => {
+    const t = setup({
+      sendMail: async () => {
+        throw Object.assign(new Error("Connection timeout"), {
+          code: "ETIMEDOUT",
+          command: "CONN",
+          timeoutType: "CONNECT_TIMEOUT",
+        })
+      },
+    })
+    const result = await t.send({ draftId: "d1" })
+    expect(text(result)).toContain("Nothing was sent; it is still a draft")
+    expect(t.drafts.messages[0].flags).not.toContain(SENDING_KEYWORD)
+  })
+
   test("says to check Sent, and keeps the guard, when the answer is lost", async () => {
     const t = setup({
       sendMail: async () => {
-        throw Object.assign(new Error("Timeout"), { code: "ETIMEDOUT" })
+        throw Object.assign(new Error("Timeout"), {
+          code: "ETIMEDOUT",
+          command: "CONN",
+          timeoutType: "SOCKET_TIMEOUT",
+        })
       },
     })
     const result = await t.send({ draftId: "d1" })

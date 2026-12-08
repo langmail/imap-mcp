@@ -80,6 +80,7 @@ export function main() {
   const smtpSettings = smtpOptions(process.env)
   const transport = smtpSettings && nodemailer.createTransport(smtpSettings)
   const smtp: Smtp | undefined = transport && {
+    verify: () => transport.verify(),
     sendMail: (mail) => transport.sendMail(mail),
   }
   const handle = serveStdio(() => createServer(access.level, imap, smtp), {

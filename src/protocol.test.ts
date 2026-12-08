@@ -175,7 +175,10 @@ describe.each(["2025-11-25", "2025-06-18"])("protocol revision %s", (rev) => {
 })
 
 describe("send_draft", () => {
-  const smtp = { sendMail: async () => ({ rejected: [] }) }
+  const smtp = {
+    verify: async () => true,
+    sendMail: async () => ({ rejected: [] }),
+  }
 
   async function listed(level: AccessLevel, withSmtp: boolean) {
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()

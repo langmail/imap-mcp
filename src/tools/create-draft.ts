@@ -420,6 +420,7 @@ const isError = (x: unknown): x is ToolResult =>
 export async function createDraft(
   imap: Imap,
   args: CreateDraftArgs,
+  canSend = false,
 ): Promise<ToolResult> {
   const replying = args.inReplyTo !== undefined
   const forwarding = args.forwardOf !== undefined
@@ -617,7 +618,9 @@ export async function createDraft(
 
     const list = (l: Mailbox[]) => l.map(formatMailbox).join(", ")
     const lines = [
-      "Draft staged in Drafts. Nothing has been sent: it waits in the Drafts folder for the user to review and send from their mail app.",
+      canSend
+        ? "Draft staged in Drafts. Nothing has been sent: it waits in the Drafts folder for the user to review, then send from their mail app or with send_draft once they approve."
+        : "Draft staged in Drafts. Nothing has been sent: it waits in the Drafts folder for the user to review and send from their mail app.",
       `draftId: ${draftId}`,
       ...(from ? [`from: ${formatMailbox(from)}`] : []),
       ...(to.length ? [`to: ${list(to)}`] : []),
@@ -671,7 +674,7 @@ export function registerCreateDraft(
       const key = args.idempotencyKey
       const earlier = key === undefined ? undefined : answered.get(key)
       if (earlier) return earlier.result
-      const result = await createDraft(imap, args)
+      const result = await createDraft(imap, args, canSend)
       if (key !== undefined && !result.isError) {
         answered.set(key, { at: now, result })
       }

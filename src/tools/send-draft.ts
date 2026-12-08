@@ -51,6 +51,8 @@ const CHECK_SENT =
 
 /** The SMTP transport, as much of nodemailer's as send_draft uses. */
 export interface Smtp {
+  /** Connects and logs in, then hangs up; rejects when either fails. */
+  verify(): Promise<unknown>
   sendMail(mail: {
     envelope: { from: string; to: string[] }
     raw: Buffer
@@ -75,7 +77,7 @@ export const sendDraftShape = {
 type SendDraftArgs = z.infer<z.ZodObject<typeof sendDraftShape>>
 
 export const SEND_DRAFT_DESCRIPTION =
-  "Send a draft from the user's Drafts folder: this delivers it to its recipients and cannot be undone. " +
+  "Send a draft that create_draft staged in the user's Drafts folder: this delivers it to its recipients and cannot be undone. " +
   "Use it only once the user has reviewed this draft and asked for it to be sent; to write or change a message without sending it, use create_draft, which returns the draftId this tool takes. " +
   "On IMAP, sending is two steps: the SMTP server delivers the message, then this server leaves one copy in Sent and removes the draft from Drafts. If the second step fails, the result says the message went out anyway and must not be sent again. " +
   "A second send of the same draft is refused, and a repeat with the same idempotencyKey returns the first answer. Recipients on Bcc get the message without seeing each other. " +
@@ -135,7 +137,9 @@ async function reserve(
     { uid: true },
   )
   if (!msg || !msg.source) {
-    return errorResult(`Draft not found: ${draftId}. ${NOTHING_SENT}`)
+    return errorResult(
+      `Draft not found: ${draftId}. ${NOTHING_SENT} Stage the message again with create_draft.`,
+    )
   }
   const flags = msg.flags ?? new Set<string>()
   if (flags.has(SENDING_KEYWORD)) {
@@ -202,29 +206,24 @@ const alreadySent = (draftId: string) =>
   )
 
 /**
- * Whether an SMTP error means the message certainly did not go out: the
- * server answered with a refusal, or the connection or login never got as
- * far as handing over the message. Anything else, such as a timeout or a
- * dropped connection, may have come after the server took the message.
+ * Whether a failed send certainly did not hand the message over: the server
+ * answered with a refusal, or the connection timed out before the session
+ * started. A dropped connection or a timeout later on may have come after
+ * the server took the message. Connection and login problems show up
+ * earlier, in the check before the send (`verify`).
  */
 function nothingDelivered(err: unknown): boolean {
-  const e = err as {
-    responseCode?: unknown
-    code?: unknown
-    originalCode?: unknown
-  }
+  const e = err as { responseCode?: unknown; timeoutType?: unknown }
   if (typeof e.responseCode === "number") return true
-  if (
-    ["EAUTH", "ENOAUTH", "EDNS", "ETLS", "EREQUIRETLS", "ECONFIG"].includes(
-      String(e.code),
-    )
-  ) {
-    return true
-  }
-  return ["ECONNREFUSED", "ENOTFOUND", "EHOSTUNREACH", "ENETUNREACH"].includes(
-    String(e.originalCode),
+  return ["CONNECT_TIMEOUT", "GREETING_TIMEOUT", "UPGRADE_TIMEOUT"].includes(
+    String(e.timeoutType),
   )
 }
+
+const refusedText = (draftId: string, err: unknown, cleared: boolean) =>
+  cleared
+    ? `The SMTP server refused to send ${draftId} (${errorMessage(err)}). Nothing was sent; it is still a draft. Ask the user to check the SMTP settings or the recipients, then call send_draft again.`
+    : `The SMTP server refused to send ${draftId} (${errorMessage(err)}). Nothing was sent, but the draft could not be unlocked, so send_draft will not send it: the user can send it from their mail app.`
 
 /** Phase 3: one copy in Sent, none in Drafts. Returns the note for the result. */
 async function file(
@@ -316,7 +315,7 @@ function summary(r: Reserved, notes: string[], rejected: string[]): string {
         ]
       : []),
     ...(files.length ? [`attachments: ${files.join(", ")}`] : []),
-    `body: ${preview(text)}`,
+    `body (${p.text?.trim() ? "text" : "html"}): ${preview(text)}`,
     ...(rejected.length
       ? [`not accepted by the SMTP server: ${rejected.join(", ")}`]
       : []),
@@ -344,6 +343,16 @@ export async function sendDraft(
   }
   state.inFlight.add(draftId)
   try {
+    // Connection and login problems, such as a wrong port or password, are
+    // found here, before the draft is marked, so they never lock it.
+    try {
+      await smtp.verify()
+    } catch (err) {
+      return errorResult(
+        `Cannot reach the SMTP server to send ${draftId} (${errorMessage(err)}). Nothing was sent; it is still a draft. Ask the user to check the SMTP settings (SMTP_HOST, SMTP_PORT, SMTP_USE_SSL, SMTP_USERNAME, SMTP_PASSWORD), then call send_draft again.`,
+      )
+    }
+
     const reserved = await imap((client) => reserve(client, draftId))
     if (isResult(reserved)) return reserved
 
@@ -360,17 +369,15 @@ export async function sendDraft(
       )
     } catch (err) {
       if (nothingDelivered(err)) {
-        await imap(async (client) => {
+        const cleared = await imap(async (client) => {
           await client.mailboxOpen(reserved.draftsPath)
-          await client.messageFlagsRemove(
+          return client.messageFlagsRemove(
             String(reserved.uid),
             [SENDING_KEYWORD],
             { uid: true },
           )
-        }).catch(() => {})
-        return errorResult(
-          `The SMTP server refused to send ${draftId} (${errorMessage(err)}). Nothing was sent; it is still a draft. Check the SMTP settings or the recipients, then call send_draft again.`,
-        )
+        }).catch(() => false)
+        return errorResult(refusedText(draftId, err, cleared))
       }
       return errorResult(
         `${draftId} was handed to the SMTP server, but the answer was lost (${errorMessage(err)}), so it may already have gone out. Do NOT send it again: ${CHECK_SENT}. send_draft will not send this draft again.`,
@@ -425,7 +432,12 @@ export function registerSendDraft(
       const earlier = key === undefined ? undefined : answered.get(key)
       if (earlier) return earlier.result
       const result = await sendDraft(imap, smtp, args, state, delays)
-      if (key !== undefined && !result.isError) {
+      // Once the message went out, the answer is final, even an error that
+      // says filing it failed: a retry gets that answer again.
+      if (
+        key !== undefined &&
+        (!result.isError || state.sent.has(args.draftId))
+      ) {
         answered.set(key, { at: now, result })
       }
       return result
