@@ -85,16 +85,29 @@ export interface Imap {
 }
 
 /**
+ * How long the shared connection may sit idle before the next call opens a
+ * fresh one. A sleeping laptop or a NAT can drop an idle connection without
+ * imapflow noticing until its socket timeout, minutes later; a call sent on
+ * it would fail or hang (#95).
+ */
+export const IDLE_RECONNECT_MS = 60_000
+
+/**
  * The connection every tool shares: opened on the first call, reused while
- * it stays up, and opened again on the next call once it dropped or failed
- * to open.
+ * it stays up and calls keep coming, and opened again on the next call once
+ * it dropped, failed to open, or sat idle longer than IDLE_RECONNECT_MS.
+ * A failed command is never sent again, so a write is applied at most once.
  */
 export function sharedConnection(createClient: () => ImapFlow): Imap {
   let current: ImapFlow | undefined
+  let lastUsed = 0
   let queue: Promise<unknown> = Promise.resolve()
 
   const connected = async (): Promise<ImapFlow> => {
-    if (current?.usable) return current
+    if (current?.usable && Date.now() - lastUsed <= IDLE_RECONNECT_MS) {
+      return current
+    }
+    // Drops the socket without a LOGOUT, which could hang on a dead one.
     current?.close()
     current = undefined
     const client = createClient()
@@ -114,7 +127,13 @@ export function sharedConnection(createClient: () => ImapFlow): Imap {
   }
 
   const run = <T>(fn: (client: ImapFlow) => Promise<T>): Promise<T> => {
-    const result = queue.then(async () => fn(await connected()))
+    const result = queue.then(async () => {
+      try {
+        return await fn(await connected())
+      } finally {
+        lastUsed = Date.now()
+      }
+    })
     queue = result.catch(() => {})
     return result
   }
