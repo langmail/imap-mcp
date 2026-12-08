@@ -1,3 +1,10 @@
+# [4.3.0](https://github.com/langmail/imap-mcp/compare/v4.2.0...v4.3.0) (2026-12-08)
+
+
+### Features
+
+* **tools:** reply to and forward mail in one call ([#118](https://github.com/langmail/imap-mcp/issues/118)) ([fafc276](https://github.com/langmail/imap-mcp/commit/fafc276da8fbc5af2ebde9d794588ccd74e9fdad)), closes [#62](https://github.com/langmail/imap-mcp/issues/62)
+
 # [4.2.0](https://github.com/langmail/imap-mcp/compare/v4.1.0...v4.2.0) (2026-12-08)
 
 
