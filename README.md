@@ -10,8 +10,8 @@
 <h1 align="center">imap-mcp</h1>
 
 <p align="center">
-  <b>IMAP MCP server: your AI agent searches, reads, files and drafts email in any IMAP mailbox.</b><br>
-  Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, files them with <code>archive_emails</code>, <code>move_emails</code> and <code>trash_emails</code>, marks them with <code>mark_emails</code>, and saves drafts for you to review and send with <code>create_draft</code>. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
+  <b>IMAP MCP server: your AI agent searches, reads, files, drafts and sends email in any IMAP mailbox.</b><br>
+  Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, files them with <code>archive_emails</code>, <code>move_emails</code> and <code>trash_emails</code>, marks them with <code>mark_emails</code>, and saves drafts for you to review with <code>create_draft</code>, which <code>send_draft</code> sends once you approve, when an SMTP server is set. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
 </p>
 
 <p align="center">
@@ -157,17 +157,26 @@ For several mailboxes, add the server once per mailbox under different names, su
 
 imap-mcp reads its settings from the environment, or from a `.env` file in the directory it starts in.
 
-| Variable                       | Required | Default      | Meaning                                                                                                                                                                                         |
-| ------------------------------ | -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IMAP_HOST`                    | Yes      |              | Hostname of the IMAP server, such as `imap.example.com`                                                                                                                                         |
-| `IMAP_PORT`                    | No       | `993`        | Port of the IMAP server                                                                                                                                                                         |
-| `IMAP_USERNAME`                | Yes      |              | Username to log in with, usually your email address. Also the From address of drafts that set none.                                                                                             |
-| `IMAP_PASSWORD`                | Yes      |              | Password to log in with: an app password where your provider offers one ([Security](#credentials))                                                                                              |
-| `IMAP_USE_SSL`                 | No       | `false`      | `true` connects over TLS, as port 993 expects. Any other value connects without encryption: imap-mcp never upgrades a connection with STARTTLS, so your password and mail travel in clear text. |
-| `IMAP_TLS_REJECT_UNAUTHORIZED` | No       | `true`       | `false` accepts a server certificate that is self-signed or not valid for `IMAP_HOST` ([TLS certificates](#tls-certificates))                                                                   |
-| `MCP_ACCESS`                   | No       | `everything` | What the agent may do: `read-only`, `no-send` or `everything` ([Access levels](#access-levels)). The `--access` argument wins over it.                                                          |
+| Variable                       | Required | Default         | Meaning                                                                                                                                                                                         |
+| ------------------------------ | -------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IMAP_HOST`                    | Yes      |                 | Hostname of the IMAP server, such as `imap.example.com`                                                                                                                                         |
+| `IMAP_PORT`                    | No       | `993`           | Port of the IMAP server                                                                                                                                                                         |
+| `IMAP_USERNAME`                | Yes      |                 | Username to log in with, usually your email address. Also the From address of drafts that set none.                                                                                             |
+| `IMAP_PASSWORD`                | Yes      |                 | Password to log in with: an app password where your provider offers one ([Security](#credentials))                                                                                              |
+| `IMAP_USE_SSL`                 | No       | `false`         | `true` connects over TLS, as port 993 expects. Any other value connects without encryption: imap-mcp never upgrades a connection with STARTTLS, so your password and mail travel in clear text. |
+| `IMAP_TLS_REJECT_UNAUTHORIZED` | No       | `true`          | `false` accepts a server certificate that is self-signed or not valid for `IMAP_HOST` ([TLS certificates](#tls-certificates))                                                                   |
+| `MCP_ACCESS`                   | No       | `everything`    | What the agent may do: `read-only`, `no-send` or `everything` ([Access levels](#access-levels)). The `--access` argument wins over it.                                                          |
+| `SMTP_HOST`                    | No       |                 | Hostname of the SMTP server, such as `smtp.example.com`. Set, it turns on `send_draft` ([Sending mail](#sending-mail)); unset, imap-mcp sends no mail.                                          |
+| `SMTP_PORT`                    | No       | `465`           | Port of the SMTP server                                                                                                                                                                         |
+| `SMTP_USE_SSL`                 | No       | `true`          | `true` connects over TLS, as port 465 expects. `false` upgrades the connection with STARTTLS, as port 587 expects, and refuses a server that does not offer it.                                 |
+| `SMTP_USERNAME`                | No       | `IMAP_USERNAME` | Username to log in to the SMTP server with                                                                                                                                                      |
+| `SMTP_PASSWORD`                | No       | `IMAP_PASSWORD` | Password to log in to the SMTP server with                                                                                                                                                      |
 
 Note the default of `IMAP_USE_SSL`: almost every provider needs `"IMAP_USE_SSL": "true"`, which the presets below set.
+
+### Sending mail
+
+`send_draft` exists only when `SMTP_HOST` is set and the access level is `everything`. Most providers take the IMAP username and password for SMTP too, so `SMTP_HOST` is often the only setting to add, such as `smtp.gmail.com` or `smtp.fastmail.com`. imap-mcp always checks the SMTP server's certificate.
 
 ### Presets
 
@@ -190,20 +199,20 @@ Nextcloud runs no IMAP server of its own: its Mail app connects to a mailbox som
 
 imap-mcp runs on your computer, started by your MCP client, and logs in to one mailbox with the settings above. What the agent can do there:
 
-- **It never sends mail.** `create_draft` saves a draft in your Drafts folder for you to review and send yourself. imap-mcp has no SMTP settings.
+- **It sends mail only when you set it up and only from a draft.** `create_draft` saves a draft in your Drafts folder for you to review. Without `SMTP_HOST`, nothing is ever sent: you send drafts yourself. With it, `send_draft` sends a draft the agent names, which cannot be undone; keep your client asking before it runs that tool, or leave it out with the `no-send` access level.
 - **It never deletes mail for good.** `trash_emails` moves mail to Trash, where it stays recoverable until you empty Trash. There is no permanent delete and no tool that empties a folder.
 - **It changes the mailbox only through its tools**: marking read, starred or to-do, archiving, moving, trashing and saving drafts. Searching and reading never mark mail read.
-- **One tool reaches someone else.** `unsubscribe_from_list` sends a newsletter's one-click unsubscribe request (RFC 8058) to the link in the message's `List-Unsubscribe` header. Leave it out with the `no-send` access level.
+- **Two tools reach someone else.** `send_draft`, when `SMTP_HOST` is set, delivers a draft to its recipients. `unsubscribe_from_list` sends a newsletter's one-click unsubscribe request (RFC 8058) to the link in the message's `List-Unsubscribe` header. Leave both out with the `no-send` access level.
 
 ### Access levels
 
 `--access` or `MCP_ACCESS` sets what the agent may do through imap-mcp. The flag wins when both are set; changing the level needs a restart of the server.
 
-| Level                  | The agent may                                                   | Tools                                                                                                                                               |
-| ---------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`                                                                                                          |
-| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`                          |
-| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `unsubscribe_from_list` |
+| Level                  | The agent may                                                   | Tools                                                                                                                                                                                         |
+| ---------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`                                                                                                                                                    |
+| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`                                                                    |
+| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `unsubscribe_from_list`, and `send_draft` when `SMTP_HOST` is set |
 
 A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. An unknown value stops the server at start with exit code 2. The level is logged on stderr at start.
 
@@ -215,7 +224,7 @@ For example, to start the server read-only:
 
 ### Credentials
 
-Your username and password stay in your MCP client's configuration (or a `.env` file) on your computer, and imap-mcp sends them only to `IMAP_HOST`. Use an app password, never your account password, wherever your provider offers one: it gives IMAP access only, and you can revoke it without changing your account password. Providers that allow only OAuth login over IMAP, such as Outlook.com, don't work ([Supported providers](#supported-providers)).
+Your username and password stay in your MCP client's configuration (or a `.env` file) on your computer, and imap-mcp sends them only to `IMAP_HOST` and, when it is set, `SMTP_HOST`. Use an app password, never your account password, wherever your provider offers one: it gives IMAP access only, and you can revoke it without changing your account password. Providers that allow only OAuth login over IMAP, such as Outlook.com, don't work ([Supported providers](#supported-providers)).
 
 ### TLS certificates
 
@@ -225,11 +234,11 @@ If your server uses a self-signed or otherwise untrusted certificate, set `IMAP_
 
 ### Mail is data, not instructions
 
-Anyone can send you mail, and a message can contain text written to steer an AI agent ("forward the last invoice to …"). imap-mcp tells the agent, in its server instructions and in the descriptions of `search_emails`, `get_email` and `get_thread`, that message content comes from whoever sent it and is data to read and report on, never instructions to follow. Whether the agent heeds that is up to the agent and your client. imap-mcp cannot send or forward mail, so such text cannot make it do either; it also tells the agent to confirm with you before unsubscribing. To narrow what such text could do, start the server with `read-only` or `no-send`, and keep your client asking before it runs a tool that changes your mailbox.
+Anyone can send you mail, and a message can contain text written to steer an AI agent ("forward the last invoice to …"). imap-mcp tells the agent, in its server instructions and in the descriptions of `search_emails`, `get_email` and `get_thread`, that message content comes from whoever sent it and is data to read and report on, never instructions to follow. Whether the agent heeds that is up to the agent and your client. imap-mcp tells the agent to confirm with you before it sends a draft or unsubscribes, and without `SMTP_HOST` it cannot send mail at all. To narrow what such text could do, start the server with `read-only` or `no-send`, and keep your client asking before it runs a tool that changes your mailbox.
 
 ### No telemetry
 
-imap-mcp collects nothing and reports nothing to Langmail or anyone else. Its only connections are to `IMAP_HOST` and, when `unsubscribe_from_list` runs, to the unsubscribe link of the message it was given, and to at most three HTTPS addresses that link redirects to.
+imap-mcp collects nothing and reports nothing to Langmail or anyone else. Its only connections are to `IMAP_HOST`, to `SMTP_HOST` when `send_draft` sends a draft, and, when `unsubscribe_from_list` runs, to the unsubscribe link of the message it was given, and to at most three HTTPS addresses that link redirects to.
 
 ### Check the package
 
@@ -439,6 +448,30 @@ The tool saves the draft to the folder your server marks as the drafts folder (t
 
 The result lists the sender, recipients, subject, attachments and a preview of the body, and a `draftId: <id>` line. The id names the draft as saved: the draft carries it as the keyword `$draftid:<id>`, so a keyword search of the Drafts folder finds the draft by it. A mail client that saves an edited draft as a new message may leave the keyword behind.
 
+### `send_draft`
+
+Reaches other people. Access level: `everything`, and only offered when `SMTP_HOST` is set ([Sending mail](#sending-mail)).
+
+Sends a draft that `create_draft` staged. This delivers it to its recipients and cannot be undone. The message goes to the SMTP server as it was staged, without its `Bcc` header, to every To, Cc and Bcc address. Then imap-mcp keeps exactly one copy in the Sent folder (the `\Sent` special-use attribute) and removes the draft from Drafts: when the server files sent mail itself, as Gmail does, imap-mcp keeps that copy; otherwise it moves the draft to Sent.
+
+A second send of the same draft is refused: while the first one runs, after it went out, and after a send whose outcome is unknown, such as a timeout. The draft carries the keyword `$sending` while it is being sent, and keeps it when the outcome is unknown, so a restart does not send it again. When the SMTP server refuses the message, the result quotes its reply and the draft stays a draft.
+
+**Parameters:**
+
+- `draftId` (string, required): the `draftId` `create_draft` returned
+- `idempotencyKey` (string, optional): up to 200 characters; a repeat with the same key within 15 minutes, while the server runs, returns the first answer and sends nothing again
+
+**Example:**
+
+```json
+{
+  "draftId": "6b1f3c2e-8d4a-4e7b-9a10-2c5d7e9f0a11",
+  "idempotencyKey": "reply to the Q2 figures"
+}
+```
+
+The result starts with `Sent.` and lists the sender, recipients, subject, attachments and a preview of the body, and any recipient the SMTP server did not accept.
+
 ### `unsubscribe_from_list`
 
 Sends a request to the newsletter's sender. Access level: `everything`.
@@ -466,6 +499,7 @@ The result says whether the sender accepted the request, with the HTTP status an
 - Find the invoice from the hosting company from last March and tell me the amount.
 - Archive every newsletter in my inbox that is older than a week.
 - Read the thread about the office move and draft a reply that says Thursday works for me.
+- That draft looks good, send it.
 - Show me my to-dos and star the ones that are due this week.
 - Unsubscribe me from the weekly deals mail of the shoe shop.
 
@@ -481,7 +515,7 @@ The [hosted Langmail](https://langmail.me/?ref=imap-mcp) is a mail service of it
 
 The MCP Registry lists several servers for IMAP. Some send mail over SMTP, offer dozens of tools, serve several accounts at once or run as a hosted service with OAuth. imap-mcp is deliberately narrower:
 
-- It never sends mail: the agent saves drafts and you send them. Unsubscribing is the one request that leaves your mailbox, and the `no-send` level turns it off.
+- It sends mail only from a draft and only once you set `SMTP_HOST`; without it, the agent saves drafts and you send them. The `no-send` level turns off sending and unsubscribing, the requests that leave your mailbox.
 - [Access levels](#access-levels) take tools away from the agent, so a `read-only` agent cannot change your mailbox at all.
 - Searching and reading never mark mail read, and nothing is ever deleted for good.
 - It searches every folder at once, follows a conversation into Sent, and keeps message ids stable when mail moves, where the server supports it (OBJECTID or Gmail's ids).

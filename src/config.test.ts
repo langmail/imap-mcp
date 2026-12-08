@@ -9,6 +9,7 @@ import {
   clientFactory,
   missingSettings,
   setupErrorText,
+  smtpOptions,
   startLine,
 } from "./config.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
@@ -126,6 +127,44 @@ describe("a tool call with nothing configured", () => {
         { type: "text", text: refusalText("create_draft", "read-only") },
       ],
       isError: true,
+    })
+  })
+})
+
+describe("smtpOptions", () => {
+  it("is undefined without SMTP_HOST", () => {
+    expect(smtpOptions(configured)).toBeUndefined()
+    expect(smtpOptions({ ...configured, SMTP_HOST: " " })).toBeUndefined()
+  })
+
+  it("defaults to TLS on port 465 with the IMAP login", () => {
+    expect(
+      smtpOptions({ ...configured, SMTP_HOST: "smtp.example.com" }),
+    ).toEqual({
+      host: "smtp.example.com",
+      port: 465,
+      secure: true,
+      requireTLS: false,
+      auth: { user: "jane@example.com", pass: "secret" },
+      logger: false,
+    })
+  })
+
+  it("uses STARTTLS when SMTP_USE_SSL is false, and a login of its own", () => {
+    expect(
+      smtpOptions({
+        ...configured,
+        SMTP_HOST: "smtp.example.com",
+        SMTP_PORT: "587",
+        SMTP_USE_SSL: "false",
+        SMTP_USERNAME: "jane.smtp@example.com",
+        SMTP_PASSWORD: "other",
+      }),
+    ).toMatchObject({
+      port: 587,
+      secure: false,
+      requireTLS: true,
+      auth: { user: "jane.smtp@example.com", pass: "other" },
     })
   })
 })

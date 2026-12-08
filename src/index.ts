@@ -4,10 +4,16 @@ import { realpathSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import "dotenv/config"
 import { McpServer } from "@modelcontextprotocol/server"
+import nodemailer from "nodemailer"
 import { serveStdio } from "@modelcontextprotocol/server/stdio"
 
 import { type AccessLevel, parseAccess, restrictToAccess } from "./access.js"
-import { clientFactory, missingSettings, startLine } from "./config.js"
+import {
+  clientFactory,
+  missingSettings,
+  smtpOptions,
+  startLine,
+} from "./config.js"
 import { buildInstructions } from "./instructions.js"
 import { pqcWarning } from "./pqc.js"
 import { type Imap, sharedConnection } from "./tools/imap.js"
@@ -18,23 +24,30 @@ import { registerGetThread } from "./tools/get-thread.js"
 import { registerMarkEmails } from "./tools/mark-emails.js"
 import { registerMoveEmails } from "./tools/move-emails.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
+import { registerSendDraft, type Smtp } from "./tools/send-draft.js"
 import { registerTrashEmails } from "./tools/trash-emails.js"
 import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 
 /**
  * Builds the server with the tools `level` allows, all running on `imap`.
+ * send_draft exists only with an SMTP server to send through.
  */
-export function createServer(level: AccessLevel, imap: Imap): McpServer {
+export function createServer(
+  level: AccessLevel,
+  imap: Imap,
+  smtp?: Smtp,
+): McpServer {
+  const canSend = smtp !== undefined && level === "everything"
   const server = new McpServer(
     {
       name: "imap-mcp",
       version: "0.1.0",
     },
-    { instructions: buildInstructions(level) },
+    { instructions: buildInstructions(level, canSend) },
   )
   restrictToAccess(server, level)
 
-  registerCreateDraft(imap, server)
+  registerCreateDraft(imap, server, canSend)
   registerSearchEmails(imap, server)
   registerGetEmail(imap, server)
   registerGetThread(imap, server)
@@ -43,6 +56,7 @@ export function createServer(level: AccessLevel, imap: Imap): McpServer {
   registerMoveEmails(imap, server)
   registerTrashEmails(imap, server)
   registerUnsubscribeFromList(imap, server)
+  if (smtp) registerSendDraft(imap, smtp, server)
   return server
 }
 
@@ -63,7 +77,12 @@ export function main() {
   // open socket does not keep the process running.
   const imap = sharedConnection(clientFactory(process.env))
   process.stdin.on("end", () => void imap.close())
-  const handle = serveStdio(() => createServer(access.level, imap), {
+  const smtpSettings = smtpOptions(process.env)
+  const transport = smtpSettings && nodemailer.createTransport(smtpSettings)
+  const smtp: Smtp | undefined = transport && {
+    sendMail: (mail) => transport.sendMail(mail),
+  }
+  const handle = serveStdio(() => createServer(access.level, imap, smtp), {
     // serveStdio reports errors only here: a server that fails to build or a
     // rejected message would otherwise leave no trace.
     onerror: (error) => console.error(error),

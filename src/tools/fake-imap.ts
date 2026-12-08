@@ -1,6 +1,6 @@
 // An in-memory stand-in for ImapFlow, for the tools' tests: folders holding
 // messages, and the SEARCH, FETCH, STORE, MOVE and APPEND subset the tools
-// use. `imap` is the shared connection over it, as the server builds one.
+// use, NOOP included. `imap` is the shared connection over it, as the server builds one.
 // A message with `emailId` behaves as on a server with OBJECTID or Gmail.
 // Without MOVE in `capabilities`, a move is imapflow's fallback: COPY,
 // \Deleted, then UID EXPUNGE with UIDPLUS or else a plain EXPUNGE.
@@ -248,8 +248,10 @@ export function fakeClient(
         const uid = Math.max(0, ...dest.messages.map((m) => m.uid)) + 1
         const subject = /^Subject: (.*)$/m.exec(content)?.[1] ?? ""
         const from = /^From: (.*)$/m.exec(content)?.[1] ?? ""
+        const messageId = /^Message-ID: (.*)$/im.exec(content)?.[1]?.trim()
         dest.messages.push({
           uid,
+          messageId,
           date: new Date().toISOString(),
           subject: subject.trim(),
           from: from.trim(),
@@ -259,6 +261,16 @@ export function fakeClient(
         return { destination: path, uid }
       },
     ),
+    noop: vi.fn(async () => {}),
+    messageDelete: vi.fn(async (range: string, opts?: { uid?: boolean }) => {
+      if (!opts?.uid) throw new Error("messageDelete without uid: true")
+      if (!open || open.refuseWrites) return false
+      setFlags(range, (set) => set.add("\\Deleted"))
+      const byUid = capabilities.includes("UIDPLUS")
+      commands.push(`${byUid ? "UID EXPUNGE" : "EXPUNGE"} ${open.path}`)
+      expunge(byUid ? parseRanges(range) : undefined)
+      return true
+    }),
     search: vi.fn(async (q: SearchObject) => {
       // imapflow refuses EMAILID without OBJECTID or Gmail's extension.
       const stable = ["OBJECTID", "X-GM-EXT-1"].some((c) =>

@@ -151,16 +151,19 @@ export const createDraftShape = {
 
 type CreateDraftArgs = z.infer<z.ZodObject<typeof createDraftShape>>
 
-export const CREATE_DRAFT_DESCRIPTION =
+/** The description; `canSend` when send_draft is offered beside it. */
+export const createDraftDescription = (canSend: boolean) =>
   "Compose a message and stage it in the user's Drafts folder without sending it: a new message, a reply (inReplyTo) or a forward (forwardOf). " +
-  "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review, edit and send from their mail app, and this server never sends mail. " +
+  (canSend
+    ? "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review it, then send it from their mail app or have it sent with send_draft. "
+    : "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review, edit and send from their mail app, and this server never sends mail. ") +
   "For a reply, the recipients, the Re: subject and the In-Reply-To/References headers come from the original, so the draft lands in the same conversation in every mail client, and the original is quoted below the new text. " +
   "A forward carries the original's body and files. Files of your own go in attachments as base64 content; there is no file path. " +
   "Returns the draftId, the sender, recipients, subject and a preview of the body. " +
   "Find the message to reply to or forward with search_emails or get_thread, and read it with get_email."
 
 /** One address from a `to`, `cc`, `bcc` or `from` entry. */
-interface Mailbox {
+export interface Mailbox {
   name: string
   address: string
 }
@@ -176,14 +179,16 @@ function parseMailbox(input: string): Mailbox | undefined {
   return { name: entry.name, address: entry.address }
 }
 
-const formatMailbox = (m: Mailbox) =>
+export const formatMailbox = (m: Mailbox) =>
   m.name ? `${m.name} <${m.address}>` : m.address
 
 const sameAddress = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase()
 
 /** The addresses of a parsed header, which mailparser may split in several. */
-function mailboxesOf(field?: AddressObject | AddressObject[]): Mailbox[] {
+export function mailboxesOf(
+  field?: AddressObject | AddressObject[],
+): Mailbox[] {
   const objects = Array.isArray(field) ? field : field ? [field] : []
   const flat = (
     entries: AddressObject["value"],
@@ -638,19 +643,23 @@ export async function createDraft(
   })
 }
 
-const preview = (s: string) => {
+export const preview = (s: string) => {
   const flat = s.replace(/\s+/g, " ").trim()
   return flat.length > PREVIEW_CHARS ? `${flat.slice(0, PREVIEW_CHARS)}…` : flat
 }
 
-export function registerCreateDraft(imap: Imap, server: McpServer) {
+export function registerCreateDraft(
+  imap: Imap,
+  server: McpServer,
+  canSend = false,
+) {
   // Answers by idempotencyKey, kept while the server runs.
   const answered = new Map<string, { at: number; result: ToolResult }>()
   server.registerTool(
     "create_draft",
     {
       title: "Create draft",
-      description: CREATE_DRAFT_DESCRIPTION,
+      description: createDraftDescription(canSend),
       inputSchema: z.object(createDraftShape),
       annotations: ACCOUNT_WRITE,
     },
@@ -675,7 +684,9 @@ export function registerCreateDraft(imap: Imap, server: McpServer) {
  * Opens the folder marked `\Drafts`, or else the first fallback folder that
  * exists, and returns its path, or undefined when there is none.
  */
-async function openDraftsFolder(client: ImapFlow): Promise<string | undefined> {
+export async function openDraftsFolder(
+  client: ImapFlow,
+): Promise<string | undefined> {
   const folders = await client.list().catch(() => [])
   const marked = findDraftsFolder(folders)
   const candidates = marked ? [marked] : FALLBACK_DRAFTS_FOLDERS

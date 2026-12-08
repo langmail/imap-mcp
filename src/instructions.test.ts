@@ -14,8 +14,9 @@ import { registerMoveEmails } from "./tools/move-emails.js"
 import { registerTrashEmails } from "./tools/trash-emails.js"
 import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 import { sharedConnection } from "./tools/imap.js"
+import { registerSendDraft } from "./tools/send-draft.js"
 
-function registeredTools(): string[] {
+function registeredTools(withSend = false): string[] {
   const names: string[] = []
   const server = {
     registerTool: vi.fn((name: string) => names.push(name)),
@@ -30,6 +31,9 @@ function registeredTools(): string[] {
   registerMoveEmails(imap, server)
   registerTrashEmails(imap, server)
   registerUnsubscribeFromList(imap, server)
+  if (withSend) {
+    registerSendDraft(imap, { sendMail: async () => ({}) }, server)
+  }
   return names
 }
 
@@ -48,5 +52,18 @@ describe.each(ACCESS_LEVELS)("server instructions at %s", (level) => {
     )
     const named = new Set(instructions.match(/\b[a-z]+_[a-z_]+\b/g))
     expect([...named].sort()).toEqual(offered.sort())
+  })
+})
+
+describe("server instructions with send_draft offered", () => {
+  const instructions = buildInstructions("everything", true)
+
+  test("fit in what Claude Code shows", () => {
+    expect(instructions.length).toBeLessThan(4096)
+  })
+
+  test("name every tool, send_draft included", () => {
+    const named = new Set(instructions.match(/\b[a-z]+_[a-z_]+\b/g))
+    expect([...named].sort()).toEqual(registeredTools(true).sort())
   })
 })

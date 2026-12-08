@@ -117,7 +117,7 @@ describe("restrictToAccess", () => {
     const server = new McpServer({ name: "test", version: "0" })
     restrictToAccess(server, "everything")
     expect(() =>
-      server.registerTool("send_draft", {}, () => ({ content: [] })),
-    ).toThrow("Tool send_draft has no access level")
+      server.registerTool("empty_trash", {}, () => ({ content: [] })),
+    ).toThrow("Tool empty_trash has no access level")
   })
 })
