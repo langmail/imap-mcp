@@ -2,10 +2,12 @@ import { describe, expect, test, vi } from "vitest"
 import type { McpServer } from "@modelcontextprotocol/server"
 
 import { fakeClient, type FakeFolder } from "./fake-imap.js"
-import { OUTWARD_DESTRUCTIVE } from "./imap.js"
+import { OUTWARD_DESTRUCTIVE, encodeMessageId } from "./imap.js"
+import { listDrafts } from "./list-drafts.js"
 import {
   SENDING_KEYWORD,
   registerSendDraft,
+  sendStamp,
   sendDraftShape,
   withoutHeader,
   type Smtp,
@@ -55,17 +57,21 @@ function setup(
     filesSent?: boolean
     sendMail?: Smtp["sendMail"]
     verify?: Smtp["verify"]
+    /** The server keeps no keywords, `$sending` and `$draftid:` included. */
+    keepsNoKeywords?: boolean
   } = {},
 ) {
   const drafts: FakeFolder = {
     path: "Drafts",
     flags: ["\\Drafts"],
+    keepsNoKeywords: opts.keepsNoKeywords,
     messages: opts.drafts ?? [draft()],
   }
   const sent: FakeFolder = {
     path: "Sent",
     flags: ["\\Sent"],
     specialUse: "\\Sent",
+    keepsNoKeywords: opts.keepsNoKeywords,
     messages: [],
   }
   const folders = [
@@ -108,6 +114,7 @@ function setup(
     verify,
     drafts,
     sent,
+    imap: fake.imap,
     commands: fake.client.commands,
   }
 }
@@ -370,6 +377,150 @@ describe("send_draft", () => {
     const t = setup()
     const result = await t.send({ draftId: "nope" })
     expect(text(result)).toMatch(/^Draft not found: nope\. Nothing was sent\./)
+  })
+})
+
+describe("send_draft with a draft written in a mail app", () => {
+  // No $draftid: keyword: list_drafts shows its folder, UIDVALIDITY and UID.
+  const appDraft = (overrides: Record<string, unknown> = {}) =>
+    draft({ flags: ["\\Draft", "\\Seen"], ...overrides })
+  const idOf = (uid = 7, uidValidity = "1", path = "Drafts") =>
+    encodeMessageId({ kind: "uid", path, uidValidity, uid })
+  const stamp = `$draftid:${sendStamp(idOf())}`
+
+  const expectSentOnce = (t: ReturnType<typeof setup>) => {
+    expect(t.sendMail).toHaveBeenCalledOnce()
+    const raw = t.sendMail.mock.calls[0][0].raw.toString()
+    expect(raw.split("\r\n\r\n")[0]).not.toMatch(/^Bcc:/im)
+    expect(t.drafts.messages).toHaveLength(0)
+    expect(t.sent.messages).toHaveLength(1)
+    expect(t.sent.messages[0].flags).toContain(stamp)
+    expect(t.sent.messages[0].flags).not.toContain(SENDING_KEYWORD)
+  }
+
+  test("sends it by the id list_drafts shows and moves it to Sent", async () => {
+    const t = setup({ drafts: [appDraft()] })
+    const listed = await listDrafts(t.imap, { limit: 20 })
+    expect(listed.content[0].text).toContain(`draftId: ${idOf()}`)
+
+    const result = await t.send({ draftId: idOf() })
+    expect(result.isError).toBeUndefined()
+    expect(text(result)).toMatch(/^Sent\./)
+    expectSentOnce(t)
+  })
+
+  test("keeps the copy a server files itself", async () => {
+    const t = setup({ drafts: [appDraft()], filesSent: true })
+    expect((await t.send({ draftId: idOf() })).isError).toBeUndefined()
+    expectSentOnce(t)
+  })
+
+  test("appends a draft without a Message-ID with the one it got", async () => {
+    const source = DRAFT.replace("Message-ID: <d1@example.com>\r\n", "")
+    const t = setup({ drafts: [appDraft({ messageId: undefined, source })] })
+    expect((await t.send({ draftId: idOf() })).isError).toBeUndefined()
+    expectSentOnce(t)
+    const raw = t.sendMail.mock.calls[0][0].raw.toString()
+    const id = /^Message-ID: (<[^>]+>)/.exec(raw)?.[1]
+    expect(t.sent.messages[0].messageId).toBe(id)
+  })
+
+  test("sends a draft the app saved without the \\Draft flag", async () => {
+    const t = setup({ drafts: [appDraft({ flags: ["\\Seen"] })] })
+    expect((await t.send({ draftId: idOf() })).isError).toBeUndefined()
+    expectSentOnce(t)
+  })
+
+  test("without a Sent folder, refuses a repeat after a restart", async () => {
+    const t = setup({ drafts: [appDraft()], sent: false })
+    expect((await t.send({ draftId: idOf() })).isError).toBeUndefined()
+    const restarted = setup({ drafts: t.drafts.messages, sent: false })
+    expect(text(await restarted.send({ draftId: idOf() }))).toContain(
+      "already been sent",
+    )
+    expect(restarted.sendMail).not.toHaveBeenCalled()
+  })
+
+  test("refuses a repeat, in the same process and after a restart", async () => {
+    const t = setup({ drafts: [appDraft()] })
+    await t.send({ draftId: idOf() })
+    expect(text(await t.send({ draftId: idOf() }))).toContain(
+      "already been sent",
+    )
+
+    const restarted = setup({ drafts: [] })
+    restarted.sent.messages.push(...t.sent.messages)
+    expect(text(await restarted.send({ draftId: idOf() }))).toContain(
+      "already been sent",
+    )
+    expect(t.sendMail).toHaveBeenCalledOnce()
+    expect(restarted.sendMail).not.toHaveBeenCalled()
+  })
+
+  test("after a restart on a server without keywords, refuses it as gone from Drafts", async () => {
+    const t = setup({ drafts: [appDraft()], keepsNoKeywords: true })
+    expect((await t.send({ draftId: idOf() })).isError).toBeUndefined()
+    expect(t.sent.messages).toHaveLength(1)
+    expect(t.drafts.messages).toHaveLength(0)
+
+    const restarted = setup({ drafts: [], keepsNoKeywords: true })
+    restarted.sent.messages.push(...t.sent.messages)
+    const after = await restarted.send({ draftId: idOf() })
+    expect(after.isError).toBe(true)
+    expect(text(after)).toContain("no longer in Drafts")
+    expect(text(after)).toContain("Call list_drafts")
+    expect(restarted.sendMail).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ["a stale UID", idOf(8)],
+    ["another UIDVALIDITY", idOf(7, "2")],
+    ["another folder", idOf(7, "1", "INBOX")],
+  ])("refuses an id with %s and points to list_drafts", async (_, id) => {
+    const t = setup({ drafts: [appDraft()] })
+    const result = await t.send({ draftId: id })
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain("no longer in Drafts")
+    expect(text(result)).toContain("Nothing was sent.")
+    expect(text(result)).toContain("Call list_drafts")
+    expect(t.sendMail).not.toHaveBeenCalled()
+  })
+
+  test("keeps its id when the SMTP server refuses the message", async () => {
+    const t = setup({
+      drafts: [appDraft()],
+      sendMail: async () => {
+        throw Object.assign(new Error("550 Mailbox unavailable"), {
+          responseCode: 550,
+        })
+      },
+    })
+    const result = await t.send({ draftId: idOf() })
+    expect(text(result)).toContain("Nothing was sent; it is still a draft")
+    expect(t.drafts.messages[0].flags).not.toContain(SENDING_KEYWORD)
+    expect(t.drafts.messages[0].flags).not.toContain(stamp)
+    const listed = await listDrafts(t.imap, { limit: 20 })
+    expect(listed.content[0].text).toContain(`draftId: ${idOf()}`)
+  })
+
+  test("uses the keyword a draft already has, also by its message id", async () => {
+    const t = setup()
+    expect((await t.send({ draftId: idOf() })).isError).toBeUndefined()
+    expect(t.sent.messages[0].flags).toContain("$draftid:d1")
+    expect(t.sent.messages[0].flags).not.toContain(stamp)
+    expect(text(await t.send({ draftId: "d1" }))).toContain("already been sent")
+  })
+
+  test.each([
+    ["no recipients", /^(To|Cc|Bcc): .*\r\n( .*\r\n)?/gm],
+    ["no sender", /^From: .*\r\n/m],
+  ])("asks for a fix in the mail app when it has %s", async (_, header) => {
+    const source = DRAFT.replace(header, "")
+    const t = setup({ drafts: [appDraft({ source })] })
+    const result = await t.send({ draftId: idOf() })
+    expect(text(result)).toContain("in their mail app")
+    expect(text(result)).not.toMatch(/stage it again/i)
+    expect(t.drafts.messages[0].flags).not.toContain(stamp)
   })
 })
 

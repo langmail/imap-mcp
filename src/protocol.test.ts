@@ -198,20 +198,27 @@ describe("send_draft, reply_to_message and forward_message", () => {
     const client = new Client({ name: "client", version: "0" })
     await client.connect(clientSide)
     const { tools } = await client.listTools()
-    return { client, names: tools.map((t) => t.name).sort() }
+    const naming = tools
+      .filter((t) => !SENDING.includes(t.name))
+      .filter((t) => t.description?.includes("send_draft"))
+      .map((t) => t.name)
+      .sort()
+    return { client, names: tools.map((t) => t.name).sort(), naming }
   }
 
   it("are offered with an SMTP server at the everything level", async () => {
-    const { client, names } = await listed("everything", true)
+    const { client, names, naming } = await listed("everything", true)
     expect(names).toEqual([...ALL_TOOLS, ...SENDING].sort())
+    expect(naming).toEqual(["create_draft", "get_draft", "list_drafts"])
     for (const tool of SENDING) {
       expect(client.getInstructions()).toContain(tool)
     }
   })
 
   it("are not offered without an SMTP server", async () => {
-    const { client, names } = await listed("everything", false)
+    const { client, names, naming } = await listed("everything", false)
     expect(names).toEqual(ALL_TOOLS)
+    expect(naming).toEqual([])
     for (const tool of SENDING) {
       expect(client.getInstructions()).not.toContain(tool)
     }
@@ -222,8 +229,9 @@ describe("send_draft, reply_to_message and forward_message", () => {
     ["reply_to_message", { messageId: "e.1", text: "Yes." }],
     ["forward_message", { messageId: "e.1", to: ["omar@example.org"] }],
   ])("hide and refuse %s under no-send", async (tool, args) => {
-    const { client, names } = await listed("no-send", true)
+    const { client, names, naming } = await listed("no-send", true)
     expect(names).not.toContain(tool)
+    expect(naming).toEqual([])
     expect(names).toContain("create_draft")
     const result = await client.callTool({ name: tool, arguments: args })
     expect(result.isError).toBe(true)

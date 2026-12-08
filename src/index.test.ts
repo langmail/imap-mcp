@@ -169,11 +169,17 @@ describe("main", () => {
     expect(registerSendDraft).not.toHaveBeenCalled()
     expect(registerReplyToMessage).not.toHaveBeenCalled()
     expect(registerForwardMessage).not.toHaveBeenCalled()
-    expect(registerCreateDraft).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      false,
-    )
+    for (const register of [
+      registerCreateDraft,
+      registerListDrafts,
+      registerGetDraft,
+    ]) {
+      expect(register).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        false,
+      )
+    }
 
     vi.clearAllMocks()
     process.env.SMTP_HOST = "smtp.example.com"
@@ -182,11 +188,17 @@ describe("main", () => {
     expect(registerSendDraft).toHaveBeenCalledOnce()
     expect(registerReplyToMessage).toHaveBeenCalledOnce()
     expect(registerForwardMessage).toHaveBeenCalledOnce()
-    expect(registerCreateDraft).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      true,
-    )
+    for (const register of [
+      registerCreateDraft,
+      registerListDrafts,
+      registerGetDraft,
+    ]) {
+      expect(register).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        true,
+      )
+    }
     expect(McpServer).toHaveBeenCalledWith(expect.anything(), {
       instructions: buildInstructions("everything", true),
     })

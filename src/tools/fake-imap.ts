@@ -49,6 +49,8 @@ export interface FakeFolder {
   refuseWrites?: boolean
   /** PERMANENTFLAGS on a read-write open; left out, the server sends none. */
   permanentFlags?: string[]
+  /** Keeps only system flags (`\Seen`), as a server without keywords does. */
+  keepsNoKeywords?: boolean
   messages: FakeMessage[]
 }
 
@@ -125,6 +127,10 @@ const hasTextBody = (raw: string): boolean =>
         !/^Content-Disposition: attachment/im.test(block),
     )
 
+/** The flags `folder` keeps of `flags`. */
+const kept = (folder: FakeFolder | undefined, flags: string[]) =>
+  folder?.keepsNoKeywords ? flags.filter((f) => f.startsWith("\\")) : flags
+
 export function fakeClient(
   folders: FakeFolder[],
   capabilities: string[] = ["MOVE", "UIDPLUS", "OBJECTID"],
@@ -137,7 +143,7 @@ export function fakeClient(
       if (!m) continue
       const flags = new Set(m.flags ?? [])
       change(flags)
-      m.flags = [...flags]
+      m.flags = kept(open, [...flags])
     }
   }
   const expunge = (uids?: number[]) => {
@@ -242,7 +248,11 @@ export function fakeClient(
       dest.messages.push(
         ...open.messages
           .filter((m) => uids.includes(m.uid))
-          .map((m) => ({ ...m, flags: [...(m.flags ?? [])], uid: next++ })),
+          .map((m) => ({
+            ...m,
+            flags: kept(dest, m.flags ?? []),
+            uid: next++,
+          })),
       )
       return { path: open.path, destination }
     }),
@@ -256,7 +266,7 @@ export function fakeClient(
       dest.messages.push(
         ...moving.map((m) => ({
           ...m,
-          flags: [...(m.flags ?? [])],
+          flags: kept(dest, m.flags ?? []),
           uid: next++,
         })),
       )
@@ -289,7 +299,7 @@ export function fakeClient(
           to: headerOf(content, "To"),
           cc: headerOf(content, "Cc"),
           bcc: headerOf(content, "Bcc"),
-          flags: [...(flags ?? [])],
+          flags: kept(dest, flags ?? []),
           source: content,
           // Enough structure for the draft tools: whether a text part exists.
           bodyStructure: hasTextBody(content)
