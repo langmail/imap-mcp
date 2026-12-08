@@ -17,6 +17,8 @@ import { registerTrashEmails } from "./tools/trash-emails.js"
 import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 import { sharedConnection } from "./tools/imap.js"
 import { registerSendDraft } from "./tools/send-draft.js"
+import { registerReplyToMessage } from "./tools/reply-to-message.js"
+import { registerForwardMessage } from "./tools/forward-message.js"
 
 function registeredTools(withSend = false): string[] {
   const names: string[] = []
@@ -36,11 +38,10 @@ function registeredTools(withSend = false): string[] {
   registerTrashEmails(imap, server)
   registerUnsubscribeFromList(imap, server)
   if (withSend) {
-    registerSendDraft(
-      imap,
-      { verify: async () => true, sendMail: async () => ({}) },
-      server,
-    )
+    const smtp = { verify: async () => true, sendMail: async () => ({}) }
+    registerSendDraft(imap, smtp, server)
+    registerReplyToMessage(imap, smtp, server)
+    registerForwardMessage(imap, smtp, server)
   }
   return names
 }
@@ -70,7 +71,7 @@ describe("server instructions with send_draft offered", () => {
     expect(instructions.length).toBeLessThan(4096)
   })
 
-  test("name every tool, send_draft included", () => {
+  test("name every tool, the sending ones included", () => {
     const named = new Set(instructions.match(/\b[a-z]+_[a-z_]+\b/g))
     expect([...named].sort()).toEqual(registeredTools(true).sort())
   })
