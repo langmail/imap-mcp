@@ -13,8 +13,10 @@ import { pqcWarning } from "./pqc.js"
 import { type Imap, sharedConnection } from "./tools/imap.js"
 import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
+import { registerGetDraft } from "./tools/get-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
 import { registerGetThread } from "./tools/get-thread.js"
+import { registerListDrafts } from "./tools/list-drafts.js"
 import { registerMarkEmails } from "./tools/mark-emails.js"
 import { registerMoveEmails } from "./tools/move-emails.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
@@ -35,6 +37,8 @@ export function createServer(level: AccessLevel, imap: Imap): McpServer {
   restrictToAccess(server, level)
 
   registerCreateDraft(imap, server)
+  registerListDrafts(imap, server)
+  registerGetDraft(imap, server)
   registerSearchEmails(imap, server)
   registerGetEmail(imap, server)
   registerGetThread(imap, server)

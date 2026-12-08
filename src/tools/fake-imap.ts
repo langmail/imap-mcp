@@ -6,6 +6,7 @@
 // \Deleted, then UID EXPUNGE with UIDPLUS or else a plain EXPUNGE.
 
 import { vi } from "vitest"
+import addressparser from "nodemailer/lib/addressparser"
 import { sharedConnection } from "./imap.js"
 import type {
   ImapFlow,
@@ -24,7 +25,10 @@ export interface FakeMessage {
   date: string
   subject: string
   from: string
+  /** Addresses as in a header: "a@example.com, Name <b@example.org>". */
   to?: string
+  cc?: string
+  bcc?: string
   text?: string
   flags?: string[]
   bodyStructure?: MessageStructureObject
@@ -76,6 +80,11 @@ function matches(m: FakeMessage, q: SearchObject): boolean {
   if (q.unKeyword && flags.has(q.unKeyword)) return false
   if (q.from && !m.from.toLowerCase().includes(q.from.toLowerCase()))
     return false
+  for (const key of ["subject", "to", "cc", "bcc"] as const) {
+    const want = q[key]
+    if (want && !(m[key] ?? "").toLowerCase().includes(want.toLowerCase()))
+      return false
+  }
   if (q.emailId && m.emailId !== q.emailId) return false
   if (q.since && DAY(m.date) < DAY(q.since)) return false
   if (q.before && DAY(m.date) >= DAY(q.before)) return false
@@ -93,6 +102,28 @@ function parseRanges(range: string): number[] {
     return Array.from({ length: b - a + 1 }, (_, i) => a + i)
   })
 }
+
+const envelopeAddresses = (header?: string) =>
+  header
+    ? addressparser(header).map((a) => ({ name: a.name, address: a.address }))
+    : []
+
+/** A header's unfolded value in a raw message, if it has one. */
+const headerOf = (raw: string, name: string): string | undefined => {
+  const head = raw.split(/\r?\n\r?\n/)[0].replace(/\r?\n[ \t]+/g, " ")
+  return new RegExp(`^${name}: (.*)$`, "im").exec(head)?.[1].trim()
+}
+
+/** Whether a raw message has a text/plain part that is not an attachment. */
+const hasTextBody = (raw: string): boolean =>
+  raw
+    .split(/\r?\n\r?\n/)
+    .map((block) => block.replace(/\r?\n[ \t]+/g, " "))
+    .some(
+      (block) =>
+        /^Content-Type: text\/plain/im.test(block) &&
+        !/^Content-Disposition: attachment/im.test(block),
+    )
 
 export function fakeClient(
   folders: FakeFolder[],
@@ -137,7 +168,9 @@ export function fakeClient(
       messageId: m.messageId,
       inReplyTo: m.inReplyTo,
       from: [{ name: "", address: m.from }],
-      to: m.to ? [{ name: "", address: m.to }] : [],
+      to: envelopeAddresses(m.to),
+      cc: envelopeAddresses(m.cc),
+      bcc: envelopeAddresses(m.bcc),
     },
     bodyStructure: m.bodyStructure ?? { type: "text/plain", part: "1" },
     source: m.source === undefined ? undefined : Buffer.from(m.source),
@@ -246,15 +279,23 @@ export function fakeClient(
         if (!dest) throw new Error(`Mailbox doesn't exist: ${path}`)
         commands.push(`APPEND ${path} (${(flags ?? []).join(" ")})`)
         const uid = Math.max(0, ...dest.messages.map((m) => m.uid)) + 1
-        const subject = /^Subject: (.*)$/m.exec(content)?.[1] ?? ""
-        const from = /^From: (.*)$/m.exec(content)?.[1] ?? ""
         dest.messages.push({
           uid,
           date: new Date().toISOString(),
-          subject: subject.trim(),
-          from: from.trim(),
+          subject: headerOf(content, "Subject") ?? "",
+          from: headerOf(content, "From") ?? "",
+          to: headerOf(content, "To"),
+          cc: headerOf(content, "Cc"),
+          bcc: headerOf(content, "Bcc"),
           flags: [...(flags ?? [])],
           source: content,
+          // Enough structure for the draft tools: whether a text part exists.
+          bodyStructure: hasTextBody(content)
+            ? {
+                type: "multipart/mixed",
+                childNodes: [{ type: "text/plain", part: "1" }],
+              }
+            : { type: "text/html", part: "1" },
         })
         return { destination: path, uid }
       },

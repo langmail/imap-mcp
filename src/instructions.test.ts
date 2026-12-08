@@ -5,6 +5,8 @@ import type { ImapFlow } from "imapflow"
 import { ACCESS_LEVELS, TOOL_ACCESS } from "./access.js"
 import { buildInstructions } from "./instructions.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
+import { registerListDrafts } from "./tools/list-drafts.js"
+import { registerGetDraft } from "./tools/get-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
 import { registerGetThread } from "./tools/get-thread.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
@@ -22,6 +24,8 @@ function registeredTools(): string[] {
   } as unknown as McpServer
   const imap = sharedConnection(() => ({}) as ImapFlow)
   registerCreateDraft(imap, server)
+  registerListDrafts(imap, server)
+  registerGetDraft(imap, server)
   registerSearchEmails(imap, server)
   registerGetEmail(imap, server)
   registerGetThread(imap, server)
