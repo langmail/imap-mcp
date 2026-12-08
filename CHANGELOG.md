@@ -1,3 +1,10 @@
+# [4.4.0](https://github.com/langmail/imap-mcp/compare/v4.3.0...v4.4.0) (2026-12-08)
+
+
+### Features
+
+* **send_draft:** send a draft the user wrote in their mail app ([#117](https://github.com/langmail/imap-mcp/issues/117)) ([8fabc1d](https://github.com/langmail/imap-mcp/commit/8fabc1d7cda5f6fe4d9466db17b077a26c71b3cf))
+
 # [4.3.0](https://github.com/langmail/imap-mcp/compare/v4.2.0...v4.3.0) (2026-12-08)
 
 
