@@ -73,6 +73,7 @@ const ALL_TOOLS = [
   "search_emails",
   "trash_emails",
   "unsubscribe_from_list",
+  "update_draft",
 ]
 
 describe("protocol revision 2026-07-28", () => {

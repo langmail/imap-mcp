@@ -121,7 +121,7 @@ export interface StagedDraft {
 }
 
 /** Whether the message has a text/plain part of its own, not an attachment. */
-function hasTextPart(node?: MessageStructureObject): boolean {
+export function hasTextPart(node?: MessageStructureObject): boolean {
   if (!node) return false
   if (node.type.toLowerCase() === "message/rfc822") return false
   if (node.childNodes?.length) return node.childNodes.some(hasTextPart)

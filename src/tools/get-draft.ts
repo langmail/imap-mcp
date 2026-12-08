@@ -24,7 +24,9 @@ export const getDraftShape = {
   draftId: z
     .string()
     .min(1)
-    .describe("The draft id, as returned by create_draft or list_drafts."),
+    .describe(
+      "The draft id, as returned by create_draft, update_draft or list_drafts — edits do not change it.",
+    ),
 }
 
 /** The description; `canSend` when send_draft is offered beside it. */

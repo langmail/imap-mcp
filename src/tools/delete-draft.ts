@@ -1,5 +1,5 @@
 // delete_draft: retires a staged draft for good. Shaped like langmail-mcp's
-// delete_draft; it leaves out update_draft, which imap-mcp does not have.
+// delete_draft.
 //
 // The draft is expunged, not moved to Trash, and only a message carrying
 // `\Draft` is: sent or received mail is refused whatever id is passed. A
@@ -36,14 +36,17 @@ export const deleteDraftShape = {
   draftId: z
     .string()
     .min(1)
-    .describe("The draft id, as returned by create_draft or list_drafts."),
+    .describe(
+      "The draft id, as returned by create_draft, update_draft or list_drafts — edits do not change it.",
+    ),
 }
 
 export const DELETE_DRAFT_DESCRIPTION =
   "Permanently delete an unsent draft. Use this to retire a draft that is no longer wanted — for " +
   "example the earlier version after you staged a replacement with create_draft — so the user does " +
-  "not find duplicates in their Drafts folder. Takes the draftId create_draft returned, or one " +
-  "list_drafts shows. The draft does not go to Trash and cannot be recovered. Sent or received mail is " +
+  "not find duplicates in their Drafts folder. Takes the draftId create_draft or update_draft returned, or one " +
+  "list_drafts shows. The draft does not go to Trash and cannot be recovered; to change a draft rather than " +
+  "remove it, use update_draft. Sent or received mail is " +
   "refused (use trash_emails for that), as is a draft whose send is in progress. Returns the deleted " +
   "draft's subject and recipients."
 
@@ -62,11 +65,13 @@ const notADraft = (draftId: string, id: string) =>
 
 /**
  * The refusal for an id that names no draft in Drafts but a message
- * elsewhere without `\Draft`, or undefined when it names none.
+ * elsewhere without `\Draft`, or undefined when it names none. `refuse`
+ * words it; it gets the id to read the message by.
  */
-async function elsewhere(
+export async function elsewhere(
   client: ImapFlow,
   draftId: string,
+  refuse: (draftId: string, id: string) => ToolResult = notADraft,
 ): Promise<ToolResult | undefined> {
   const ref = decodeMessageId(draftId)
   if (!ref) return undefined
@@ -79,7 +84,7 @@ async function elsewhere(
     { uid: true },
   )
   if (!msg || msg.flags?.has("\\Draft")) return undefined
-  return notADraft(draftId, draftId)
+  return refuse(draftId, draftId)
 }
 
 export async function deleteDraft(
