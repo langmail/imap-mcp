@@ -478,7 +478,7 @@ Reads one draft back as it will be sent: the sender, every recipient including B
 
 **Parameters:**
 
-- `draftId` (string, required): the `draftId` from `create_draft` or `list_drafts`
+- `draftId` (string, required): the `draftId` from `create_draft`, `update_draft` or `list_drafts`
 
 When `send_draft` is offered, it sends the draft by the same `draftId`.
 
@@ -496,7 +496,7 @@ Changes the mailbox. Access level: `no-send`. Annotated as destructive, so clien
 
 Edits one unsent draft in place, such as "change the date in that draft to Friday": one `create_draft` staged, or one you wrote in your mail app. A field left out keeps its staged value, a field given replaces it, and an empty recipient list clears that field. IMAP cannot change a saved message, so imap-mcp saves the edited version to Drafts first and only then expunges the old one: afterwards the folder holds one copy, under the same `draftId`. The previous version cannot be recovered. A draft from your mail app gets a `$draftid:` keyword on its first edit, and the result names its new `draftId`. The sender and the `In-Reply-To` and `References` headers are kept as they are.
 
-On a reply staged with `inReplyTo`, `text` and `html` are the new part only: the new text goes above the quoted original, which stays. With `quoteOriginal` left out, an edit that adds a recipient the original was not addressed to leaves the quote off and says so. On a forward staged with `forwardOf`, `text` and `html` are the note above the forwarded message, which stays, files included. A draft with both a plain-text and an HTML body takes both or neither. Refused, like `delete_draft`, are sent or received mail, a draft `send_draft` is sending or lost track of, and, on a server without UIDPLUS, a Drafts folder holding other messages marked `\Deleted`. A refusal changes nothing.
+On a reply staged with `inReplyTo`, `text` and `html` are the new part only: the new text goes above the quoted original, which stays. With `quoteOriginal` left out, an edit that adds a recipient the original was not addressed to leaves the quote off and says so. On a forward staged with `forwardOf`, `text` and `html` are the note above the forwarded message, which stays, files included. A draft with both a plain-text and an HTML body takes both or neither. Refused, like `delete_draft`, are sent or received mail, a draft `send_draft` is sending or lost track of, and, on a server without UIDPLUS, a Drafts folder holding other messages marked `\Deleted`. A draft from your mail app that carries an email as an attachment is refused too, unless the edit replaces both its body and its attachments. A refusal changes nothing.
 
 **Parameters:**
 
@@ -550,7 +550,7 @@ A draft you wrote in your mail app gets a new `draftId` each time the app saves 
 
 **Parameters:**
 
-- `draftId` (string, required): the `draftId` `create_draft` returned, or the one `list_drafts` or `get_draft` shows
+- `draftId` (string, required): the `draftId` `create_draft` or `update_draft` returned, or the one `list_drafts` or `get_draft` shows
 - `idempotencyKey` (string, optional): up to 200 characters; a repeat with the same key within 15 minutes, while the server runs, returns the first answer and sends nothing again
 
 **Example:**

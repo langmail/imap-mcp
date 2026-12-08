@@ -14,7 +14,7 @@
 // are kept as they are.
 
 import { randomUUID } from "node:crypto"
-import type { ImapFlow } from "imapflow"
+import type { ImapFlow, MessageStructureObject } from "imapflow"
 import { simpleParser, type ParsedMail } from "mailparser"
 import MailComposer, {
   type MailComposerAttachment,
@@ -202,9 +202,12 @@ const quoteTails = (staged: Body): Body => ({
 
 /** The staged forward block in each part, from create_draft's title on. */
 function forwardTails(staged: Body): Body | undefined {
+  // At a line's start, so a quoted forward ("> ----…") does not count.
   const at = (part: string | undefined, marker: string) => {
-    const i = part?.indexOf(marker) ?? -1
-    return i < 0 ? undefined : part!.slice(i).trimEnd()
+    if (part === undefined) return undefined
+    if (part.startsWith(marker)) return part.trimEnd()
+    const i = part.indexOf(`\n${marker}`)
+    return i < 0 ? undefined : part.slice(i + 1).trimEnd()
   }
   const tails = {
     text: at(staged.text, FORWARD_TITLE),
@@ -287,6 +290,7 @@ interface Staged {
   parsed: ParsedMail
   body: Body
   flags: Set<string>
+  attachedEmail: boolean
 }
 
 /** The body a reply's edit stages, and what the result says about its quote. */
@@ -429,7 +433,24 @@ async function readStaged(
     ...(hasTextPart(msg.bodyStructure) ? { text: parsed.text ?? "" } : {}),
     ...(typeof parsed.html === "string" ? { html: parsed.html } : {}),
   }
-  return { uid, parsed, body, flags }
+  return {
+    uid,
+    parsed,
+    body,
+    flags,
+    attachedEmail: hasAttachedEmail(msg.bodyStructure),
+  }
+}
+
+/**
+ * Whether the message carries an email as a message/rfc822 part, as a mail
+ * app's "forward as attachment" does. mailparser reads such a part into the
+ * body, so a rebuild cannot carry it across.
+ */
+function hasAttachedEmail(node?: MessageStructureObject): boolean {
+  if (!node) return false
+  if (node.type.toLowerCase() === "message/rfc822") return true
+  return (node.childNodes ?? []).some(hasAttachedEmail)
 }
 
 const notADraft = (draftId: string, id: string) =>
@@ -468,19 +489,26 @@ function bodyRefusal(
   )
 }
 
-/** The staged files as MailComposer takes them; `inlineOnly` keeps only images the HTML shows. */
-const stagedFiles = (
+/**
+ * The staged files as MailComposer takes them. An image the HTML shows by
+ * its cid keeps it, inside multipart/related or not (Apple Mail puts them
+ * beside the HTML); `inlineOnly` keeps only those.
+ */
+function stagedFiles(
   parsed: ParsedMail,
+  html: string | undefined,
   inlineOnly: boolean,
-): MailComposerAttachment[] =>
-  parsed.attachments
-    .filter((a) => !inlineOnly || (a.related && a.cid))
+): MailComposerAttachment[] {
+  const shown = (cid?: string) => Boolean(cid && html?.includes(`cid:${cid}`))
+  return parsed.attachments
+    .filter((a) => !inlineOnly || shown(a.cid))
     .map((a) => ({
       filename: a.filename,
       content: a.content,
       contentType: a.contentType,
-      ...(a.related && a.cid ? { cid: a.cid } : {}),
+      ...(shown(a.cid) ? { cid: a.cid } : {}),
     }))
+}
 
 /** The flags the new version carries: the staged ones, with its id. */
 const revisionFlags = (staged: Set<string>, draftId: string) => [
@@ -535,8 +563,24 @@ export async function updateDraft(
       }
     }
 
+    // Rebuilt, it would lose the attached email and carry its text in the
+    // body, unless this edit replaces both.
+    const bodyGiven = args.text !== undefined || args.html !== undefined
+    if (
+      staged.attachedEmail &&
+      !(bodyGiven && args.attachments !== undefined)
+    ) {
+      return errorResult(
+        `Draft ${args.draftId} carries an email as an attachment, which this tool cannot carry across an edit. ` +
+          `${nothing} Ask the user to edit it in their mail app, or pass both the body (text/html) and ` +
+          "attachments to replace everything but the recipients and subject.",
+      )
+    }
+
     const { parsed } = staged
-    const forward = forwardTails(staged.body)
+    // A reply quoting a forward is still a reply: create_draft's forwards
+    // never set In-Reply-To.
+    const forward = parsed.inReplyTo ? undefined : forwardTails(staged.body)
     const bodyRefused = bodyRefusal(args, staged.body, forward !== undefined)
     if (bodyRefused) return bodyRefused
 
@@ -569,8 +613,8 @@ export async function updateDraft(
     }
 
     const attachments = files
-      ? [...files, ...stagedFiles(parsed, true)]
-      : stagedFiles(parsed, false)
+      ? [...files, ...stagedFiles(parsed, body.html, true)]
+      : stagedFiles(parsed, body.html, false)
     const node = new MailComposer({
       from: mailboxesOf(parsed.from).map(formatMailbox).join(", ") || undefined,
       replyTo:

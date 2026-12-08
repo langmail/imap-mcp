@@ -44,6 +44,65 @@ const APP_DRAFT = [
   "Thursday?",
 ].join("\r\n")
 
+const FORWARDED_ORIGINAL = [
+  "From: Nadia Bram <nadia@example.org>",
+  "To: jane@example.com",
+  "Subject: Fwd: Venue",
+  "Date: Mon, 05 Oct 2026 12:00:00 +0000",
+  "Message-ID: <venue@example.org>",
+  "Content-Type: text/plain",
+  "",
+  "---------- Forwarded message ---------",
+  "From: Bo <bo@example.org>",
+  "",
+  "The venue is booked.",
+].join("\r\n")
+
+const APP_FORWARD = [
+  "From: jane@example.com",
+  "To: omar@example.org",
+  "Subject: Fwd: inner",
+  "MIME-Version: 1.0",
+  'Content-Type: multipart/mixed; boundary="m"',
+  "",
+  "--m",
+  "Content-Type: text/plain",
+  "",
+  "note",
+  "--m",
+  "Content-Type: message/rfc822",
+  'Content-Disposition: attachment; filename="orig.eml"',
+  "",
+  "From: carl@example.net",
+  "Subject: inner",
+  "",
+  "inner body",
+  "--m--",
+  "",
+].join("\r\n")
+
+const APP_INLINE_IMAGE = [
+  "From: jane@example.com",
+  "To: omar@example.org",
+  "Subject: Photo",
+  "MIME-Version: 1.0",
+  'Content-Type: multipart/mixed; boundary="m"',
+  "",
+  "--m",
+  "Content-Type: text/html",
+  "",
+  '<p>Look:</p><img src="cid:img1@example.com">',
+  "--m",
+  "Content-Type: image/png",
+  "Content-Disposition: inline; filename=p.png",
+  "Content-ID: <img1@example.com>",
+  "Content-Transfer-Encoding: base64",
+  "",
+  Buffer.from("PNGDATA").toString("base64"),
+  "--m--",
+  "",
+].join("\r\n")
+
 const ORIGINAL_ID = encodeMessageId({ kind: "stable", emailId: "m1" })
 
 function setup() {
@@ -347,6 +406,89 @@ describe("update_draft", () => {
     await updateDraft(t.imap, { draftId, attachments: [] })
     mail = await t.only()
     expect(mail.attachments).toEqual([])
+  })
+
+  test("a reply to a forwarded message stays a reply", async () => {
+    const t = setup()
+    t.inbox.messages.push({
+      uid: 2,
+      emailId: "m2",
+      messageId: "<venue@example.org>",
+      date: "2026-10-05T12:00:00Z",
+      subject: "Fwd: Venue",
+      from: "nadia@example.org",
+      source: FORWARDED_ORIGINAL,
+    })
+    const draftId = await t.stage({
+      inReplyTo: encodeMessageId({ kind: "stable", emailId: "m2" }),
+      text: "Thanks.",
+    })
+    await updateDraft(t.imap, { draftId, text: "Thanks, see you there." })
+    expect((await t.only()).text).toMatch(
+      /^Thanks, see you there\.\n\nOn .* wrote:\n\n> ---------- Forwarded message ---------\n> From: Bo/,
+    )
+    const dropped = await updateDraft(t.imap, {
+      draftId,
+      text: "Thanks.",
+      quoteOriginal: false,
+    })
+    expect(dropped.isError).toBeUndefined()
+  })
+
+  test("refuses a mail app's draft that carries an email as an attachment, unless all of it is replaced", async () => {
+    const t = setup()
+    t.drafts.messages.push({
+      uid: 5,
+      date: "2026-10-07T12:00:00Z",
+      subject: "Fwd: inner",
+      from: "jane@example.com",
+      flags: ["\\Draft"],
+      source: APP_FORWARD,
+      bodyStructure: {
+        type: "multipart/mixed",
+        childNodes: [
+          { type: "text/plain", part: "1" },
+          { type: "message/rfc822", part: "2", disposition: "attachment" },
+        ],
+      },
+    })
+    const refused = await updateDraft(t.imap, {
+      draftId: draftsUid(5),
+      subject: "Fwd: inner (2)",
+    })
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0].text).toContain(
+      "carries an email as an attachment",
+    )
+    expect(t.drafts.messages[0].uid).toBe(5)
+
+    const replaced = await updateDraft(t.imap, {
+      draftId: draftsUid(5),
+      text: "No attachment after all.",
+      attachments: [],
+    })
+    expect(replaced.isError).toBeUndefined()
+    expect((await t.only()).text?.trim()).toBe("No attachment after all.")
+  })
+
+  test("keeps an image the HTML shows by cid, also outside multipart/related", async () => {
+    const t = setup()
+    t.drafts.messages.push({
+      uid: 5,
+      date: "2026-10-07T12:00:00Z",
+      subject: "Photo",
+      from: "jane@example.com",
+      flags: ["\\Draft"],
+      source: APP_INLINE_IMAGE,
+      bodyStructure: { type: "text/html", part: "1" },
+    })
+    await updateDraft(t.imap, { draftId: draftsUid(5), subject: "Our photo" })
+    const mail = await simpleParser(
+      Buffer.from(t.drafts.messages[0].source ?? ""),
+      { keepCidLinks: true },
+    )
+    expect(mail.html).toContain('src="cid:img1@example.com"')
+    expect(mail.attachments.map((a) => a.cid)).toEqual(["img1@example.com"])
   })
 
   test("refuses an edit that changes nothing, or quoteOriginal alone", async () => {
