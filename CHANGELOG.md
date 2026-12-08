@@ -1,3 +1,10 @@
+# [4.2.0](https://github.com/langmail/imap-mcp/compare/v4.1.0...v4.2.0) (2026-12-08)
+
+
+### Features
+
+* **send_draft:** send a staged draft over SMTP ([#113](https://github.com/langmail/imap-mcp/issues/113)) ([42eaa7c](https://github.com/langmail/imap-mcp/commit/42eaa7c7a63a88fea3c9597065683aeb4cfac931)), closes [#61](https://github.com/langmail/imap-mcp/issues/61)
+
 # [4.1.0](https://github.com/langmail/imap-mcp/compare/v4.0.0...v4.1.0) (2026-12-08)
 
 
