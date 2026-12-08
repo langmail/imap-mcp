@@ -384,6 +384,28 @@ describe("send_draft", () => {
     expect(text(again)).toContain("already been sent")
   })
 
+  test.each([
+    ["moved to Sent", true],
+    ["left in Drafts without a Sent folder", false],
+  ])("refuses a user's draft %s again after a restart", async (_, withSent) => {
+    const t = setup({
+      sent: withSent,
+      drafts: [draft({ flags: ["\\Seen"] })],
+    })
+    const id = encodeMessageId({
+      kind: "uid",
+      path: "Drafts",
+      uidValidity: "1",
+      uid: 7,
+    })
+    await t.send({ draftId: id })
+    const restarted = setup({ sent: withSent, drafts: t.drafts.messages })
+    restarted.sent.messages.push(...t.sent.messages)
+    const again = await restarted.send({ draftId: id })
+    expect(text(again)).toContain("already been sent")
+    expect(restarted.sendMail).not.toHaveBeenCalled()
+  })
+
   test("refuses an unknown draft id", async () => {
     const t = setup()
     const result = await t.send({ draftId: "nope" })

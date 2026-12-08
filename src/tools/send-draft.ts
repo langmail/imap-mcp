@@ -82,7 +82,7 @@ type SendDraftArgs = z.infer<z.ZodObject<typeof sendDraftShape>>
 export const SEND_DRAFT_DESCRIPTION =
   "Send a draft from the user's Drafts folder: this delivers it to its recipients and cannot be undone. " +
   "Use it only once the user has reviewed this draft and asked for it to be sent; to write a message without sending it, use create_draft. " +
-  "It takes the draftId create_draft returned, or one from list_drafts for any draft in the Drafts folder, the user's own included; read a draft the agent did not write back with get_draft before sending it. " +
+  "It takes the draftId create_draft returned, or one from list_drafts for any draft in the Drafts folder, the user's own included; before sending a draft the agent did not write, read it with get_draft. " +
   "On IMAP, sending is two steps: the SMTP server delivers the message, then this server leaves one copy in Sent and removes the draft from Drafts. If the second step fails, the result says the message went out anyway and must not be sent again. " +
   "A second send of the same draft is refused, and a repeat with the same idempotencyKey returns the first answer. Recipients on Bcc get the message without seeing each other. " +
   "Returns the sender, recipients, subject and a preview of the body."
@@ -247,9 +247,7 @@ async function file(
   if (!sent) {
     return imap(async (client) => {
       await client.mailboxOpen(r.draftsPath)
-      await client.messageFlagsRemove(uid, ["\\Draft", SENDING_KEYWORD], {
-        uid: true,
-      })
+      await markSent(client, uid, keyword)
       return "This account has no Sent folder, so the message stays in Drafts, no longer marked as a draft."
     })
   }
@@ -272,6 +270,18 @@ async function file(
     if (filed !== undefined) break
   }
   return imap((client) => moveOrDrop(client, r, sent.path, keyword, filed))
+}
+
+/**
+ * Marks the draft at `uid` in the open folder as sent: no longer `\Draft`
+ * or `$sending`, and tagged with its id, so a repeat call finds it sent,
+ * also for a draft from a mail app that had no `$draftid:` keyword.
+ */
+async function markSent(client: ImapFlow, uid: string, keyword: string) {
+  await client.messageFlagsAdd(uid, [keyword], { uid: true })
+  await client.messageFlagsRemove(uid, ["\\Draft", SENDING_KEYWORD], {
+    uid: true,
+  })
 }
 
 /**
@@ -304,9 +314,7 @@ async function moveOrDrop(
     await client.append(sentPath, r.raw, ["\\Seen", keyword])
     await client.messageDelete(uid, { uid: true })
   } else {
-    await client.messageFlagsRemove(uid, ["\\Draft", SENDING_KEYWORD], {
-      uid: true,
-    })
+    await markSent(client, uid, keyword)
     const moved = await client.messageMove(uid, sentPath, { uid: true })
     if (!moved) throw new Error(`the server refused to move it to ${sentPath}`)
   }
