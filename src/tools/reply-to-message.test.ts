@@ -289,9 +289,59 @@ describe("reply_to_message", () => {
 
     const second = await run({ messageId: ORIGINAL_ID, text: "Yes." })
     expect(second.content[0].text).toMatch(
-      /^An earlier reply to .* failed without saying whether it went out, so it was NOT sent again\./,
+      /^An earlier reply to .* went out or may have, without a clean answer, so this one was NOT sent/,
     )
     expect(sendMail).toHaveBeenCalledOnce()
+  })
+
+  test("sends to Bcc without showing it to the other recipients", async () => {
+    const { run, sendMail } = setup()
+
+    await run({
+      messageId: ORIGINAL_ID,
+      to: ["nadia@example.org"],
+      bcc: ["audit@example.com"],
+      text: "Yes.",
+    })
+
+    expect(sendMail.mock.calls[0][0].envelope.to).toEqual([
+      "nadia@example.org",
+      "audit@example.com",
+    ])
+    expect(raw(sendMail).toString()).not.toMatch(/^Bcc:/im)
+  })
+
+  test("never replies again after a reply went out but was not filed", async () => {
+    const t = setup()
+    // Drafts refuses the move to Sent.
+    t.drafts.refuseWrites = true
+
+    const first = await t.run({ messageId: ORIGINAL_ID, text: "Yes." })
+    expect(first.isError).toBe(true)
+    expect(first.content[0].text).toMatch(/^Reply sent\.\n/)
+    expect(first.content[0].text).toContain(
+      "The message went out, but filing it failed",
+    )
+
+    const second = await t.run({ messageId: ORIGINAL_ID, text: "Yes." })
+    expect(second.content[0].text).toMatch(
+      /^An earlier reply to .* went out or may have.*was NOT sent/,
+    )
+    expect(t.sendMail).toHaveBeenCalledOnce()
+  })
+
+  test("stages and sends nothing when IMAP_USERNAME is not an address", async () => {
+    vi.stubEnv("IMAP_USERNAME", "jdoe")
+    const { run, sendMail, drafts } = setup()
+
+    const result = await run({ messageId: ORIGINAL_ID, text: "Yes." })
+
+    expect(result.isError).toBe(true)
+    expect(result.content[0].text).toMatch(
+      /^IMAP_USERNAME is not an email address.*Nothing was sent\..*create_draft and pass from/,
+    )
+    expect(sendMail).not.toHaveBeenCalled()
+    expect(drafts.messages).toHaveLength(0)
   })
 
   test("returns the first answer for a repeated idempotencyKey", async () => {

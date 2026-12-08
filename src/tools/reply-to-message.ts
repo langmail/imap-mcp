@@ -47,13 +47,13 @@ export const replyToMessageShape = {
       "Reply to everyone: the original's To and Cc are added to Cc, minus the user themselves (IMAP_USERNAME). Cannot be combined with to, cc, or bcc.",
     ),
   to: addresses(
-    `Override the recipients instead of deriving them from the original. Bare address or "Name <address>" form, up to ${MAX_RECIPIENTS} entries. Cannot be combined with replyAll.`,
+    `Override the recipients instead of deriving them from the original. Bare address or "Name <address>" form, up to ${MAX_RECIPIENTS} entries. Passing to, cc or bcc replaces every recipient taken from the original, so list the sender in to as well when they should get it. Cannot be combined with replyAll.`,
   ),
   cc: addresses(
-    `Override the carbon-copy recipients, up to ${MAX_RECIPIENTS}. Cannot be combined with replyAll.`,
+    `Override the carbon-copy recipients, up to ${MAX_RECIPIENTS}. Like to, it replaces every recipient taken from the original: list the sender in to as well. Cannot be combined with replyAll.`,
   ),
   bcc: addresses(
-    `Blind-copy recipients, up to ${MAX_RECIPIENTS}. Never taken from the original. Cannot be combined with replyAll.`,
+    `Blind-copy recipients, up to ${MAX_RECIPIENTS}. Never taken from the original; like to, it replaces every recipient taken from it: list the sender in to as well. Cannot be combined with replyAll.`,
   ),
   subject: z
     .string()
@@ -77,7 +77,7 @@ export const REPLY_TO_MESSAGE_DESCRIPTION =
   "Use it when the user has already asked for the reply to be sent; to stage a reply for review instead, use create_draft with inReplyTo (same threading, no delivery), then send_draft once the user approves. " +
   "The recipients, the Re: subject and the In-Reply-To/References headers all come from the original message, and the original is quoted below your text the way a mail client does. " +
   "The reply goes out from the account's own address (IMAP_USERNAME) and carries no files; to reply from another address or with a file, use create_draft with inReplyTo, then send_draft. " +
-  "On IMAP, the reply is written into Drafts, delivered by the SMTP server, then kept as one copy in Sent; a send that fails leaves the draft and the error names its id. " +
+  "On IMAP, the reply is written into Drafts, delivered by the SMTP server, then kept as one copy in Sent; when sending fails after that, the draft stays and the error names its id. " +
   "Returns the sent message's messageId (read it back with get_email), the sender, recipients, subject and a preview of the body; there is no threadId on IMAP."
 
 /** Registers reply_to_message, delivering through `smtp`. */

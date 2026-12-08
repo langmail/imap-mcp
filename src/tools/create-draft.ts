@@ -153,7 +153,7 @@ export type CreateDraftArgs = z.infer<z.ZodObject<typeof createDraftShape>>
 export const createDraftDescription = (canSend: boolean) =>
   "Compose a message and stage it in the user's Drafts folder without sending it: a new message, a reply (inReplyTo) or a forward (forwardOf). " +
   (canSend
-    ? "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review it, then send it from their mail app or have it sent with send_draft. To send a reply or forward at once, without a review, use reply_to_message or forward_message. "
+    ? "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review it, then send it from their mail app or have it sent with send_draft. When the user has already asked for a reply or forward to be sent, use reply_to_message or forward_message. "
     : "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review, edit and send from their mail app, and this server never sends mail. ") +
   "For a reply, the recipients, the Re: subject and the In-Reply-To/References headers come from the original, so the draft lands in the same conversation in every mail client, and the original is quoted below the new text. " +
   "A forward carries the original's body and files. Files of your own go in attachments as base64 content; there is no file path. " +
@@ -391,6 +391,8 @@ export interface Staged {
 export interface StageOptions {
   canSend?: boolean
   nothing?: string
+  /** What the refusals call the message: "reply" or "forward". */
+  noun?: string
 }
 
 /** Stages the draft; every refusal is a tool error that names what to do. */
@@ -407,7 +409,11 @@ export async function createDraft(
 export async function stageDraft(
   imap: Imap,
   args: CreateDraftArgs,
-  { canSend = false, nothing = NOTHING_STAGED }: StageOptions = {},
+  {
+    canSend = false,
+    nothing = NOTHING_STAGED,
+    noun = "message",
+  }: StageOptions = {},
 ): Promise<ToolResult | Staged> {
   const replying = args.inReplyTo !== undefined
   const forwarding = args.forwardOf !== undefined
@@ -568,7 +574,7 @@ export async function stageDraft(
       return errorResult(
         nothing === NOTHING_STAGED
           ? "This account has no Drafts folder, so a draft cannot be staged."
-          : `This account has no Drafts folder, so the message cannot be composed. ${nothing}`,
+          : `This account has no Drafts folder, so the ${noun} cannot be composed. ${nothing}`,
       )
     }
 

@@ -23,11 +23,13 @@ import {
   deliver,
   filingFailedNote,
   type Delivered,
+  type Failed,
   type SendState,
   type Smtp,
 } from "./send-draft.js"
 
 const NOTHING_SENT = "Nothing was sent."
+const EMAIL = /^[^\s@<>]+@[^\s@<>]+$/
 export const IDEMPOTENCY_TTL_MS = 15 * 60 * 1000
 
 /** Which of the two tools is sending. */
@@ -158,12 +160,19 @@ export async function composeAndSend(
     const { noun, tool } = kind
     if (state.uncertain.has(original)) {
       return errorResult(
-        `An earlier ${noun} ${noun === "reply" ? "to" : "of"} ${original} failed without saying whether it went out, so it was NOT sent again. ${CHECK_SENT}.`,
+        `An earlier ${noun} ${noun === "reply" ? "to" : "of"} ${original} went out or may have, without a clean answer, so this one was NOT sent, to keep it from going out twice. ${CHECK_SENT}.`,
       )
     }
     if (state.inFlight.has(original)) {
       return errorResult(
         `A ${noun} ${noun === "reply" ? "to" : "of"} ${original} is already in progress. Nothing was sent by this call. Wait for its answer; it says whether the message went out.`,
+      )
+    }
+    // Neither tool takes `from`: without an address in IMAP_USERNAME, the
+    // draft would have no sender and could never be sent.
+    if (!EMAIL.test((process.env.IMAP_USERNAME ?? "").trim())) {
+      return errorResult(
+        `IMAP_USERNAME is not an email address, so ${tool} has no sender to send as. ${NOTHING_SENT} Stage the ${noun} with create_draft and pass from, then send it with send_draft.`,
       )
     }
     state.inFlight.add(original)
@@ -180,9 +189,12 @@ export async function composeAndSend(
       const staged = await stageDraft(imap, args, {
         canSend: true,
         nothing: NOTHING_SENT,
+        noun,
       })
       if ("content" in staged) return staged
 
+      // Until SMTP has the message, a failure that throws (such as a lost
+      // IMAP connection) leaves the draft unsent: the error names it.
       const outcome = await deliver(imap, smtp, staged.draftId, state.send, {
         delays,
         verified: true,
@@ -194,7 +206,12 @@ export async function composeAndSend(
           lost: (draftId, err) =>
             `The ${noun} was staged as draft ${draftId} and handed to the server, but the answer was lost (${errorMessage(err)}), so it may already have gone out. Do NOT send it again yet: ${CHECK_SENT}.`,
         },
-      })
+      }).catch((err: unknown): Failed => ({
+        failed: errorResult(
+          `The ${noun} was composed, but sending it failed (${errorMessage(err)}). Nothing was sent. It is staged as draft ${staged.draftId}: send it with send_draft, or the user can delete it from Drafts.`,
+        ),
+        maybeSent: false,
+      }))
       if ("failed" in outcome) {
         if (outcome.maybeSent) {
           state.uncertain.add(original)
@@ -203,6 +220,9 @@ export async function composeAndSend(
         return outcome.failed
       }
       final = true
+      // Filing failed after the message went out: a retry must not send it
+      // again.
+      if (!outcome.filed) state.uncertain.add(original)
       return sentResult(kind, outcome, staged.notes)
     } finally {
       state.inFlight.delete(original)

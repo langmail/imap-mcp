@@ -419,7 +419,7 @@ On servers without MOVE (RFC 6851), the three moving tools copy each message, ma
 
 Changes the mailbox. Access level: `no-send`.
 
-Composes a new message, a reply or a forward and saves it in your Drafts folder, marked as a read draft, for you to review and send from your mail app, or with `send_draft` when `SMTP_HOST` is set. Nothing is sent.
+Composes a new message, a reply or a forward and saves it in your Drafts folder, marked as a read draft, for you to review and send from your mail app, or with `send_draft` when `SMTP_HOST` is set. Nothing is sent. To reply or forward at once when you have asked for it, the agent uses `reply_to_message` or `forward_message`.
 
 **Parameters** (`text` or `html` is required, except for a forward; recipients are required, except for a reply):
 
@@ -516,7 +516,7 @@ The result starts with `Sent.` and lists the sender, recipients, subject, attach
 
 Reaches other people. Access level: `everything`, and only offered when `SMTP_HOST` is set ([Sending mail](#sending-mail)).
 
-Replies to a message and sends the reply at once. This delivers it and cannot be undone; to review a reply first, use `create_draft` with `inReplyTo`, then `send_draft`. The reply is what `create_draft` with `inReplyTo` stages: the recipients, the `Re:` subject, the `In-Reply-To` and `References` headers and the quoted original come from the message replied to. It goes out from `IMAP_USERNAME` and carries no files. imap-mcp saves it to Drafts, sends it as `send_draft` does, and keeps one copy in Sent. When the SMTP server refuses it, the draft stays, and the error names its `draftId` for `send_draft`. After a send whose outcome is unknown, such as a timeout, the tool refuses to reply to the same message again while the server runs.
+Replies to a message and sends the reply at once. This delivers it and cannot be undone; to review a reply first, use `create_draft` with `inReplyTo`, then `send_draft`. The reply is what `create_draft` with `inReplyTo` stages: the recipients, the `Re:` subject, the `In-Reply-To` and `References` headers and the quoted original come from the message replied to. It goes out from `IMAP_USERNAME` and carries no files. imap-mcp saves it to Drafts, sends it as `send_draft` does, and keeps one copy in Sent. When the SMTP server refuses it, the draft stays in Drafts and the error names its `draftId`. After a send whose outcome is unknown, such as a timeout, the tool refuses to reply to the same message again while the server runs.
 
 **Parameters** (`text` or `html` is required):
 
@@ -525,7 +525,7 @@ Replies to a message and sends the reply at once. This delivers it and cannot be
 - `html` (string, optional): HTML body, up to 100,000 characters
 - `quoteOriginal` (boolean, optional): quotes the original. On by default, unless `to`, `cc` or `bcc` name someone who was not on the original; the result then says the quote was left off.
 - `replyAll` (boolean, optional): also copies everyone the original was addressed to, except `IMAP_USERNAME`. Cannot be combined with `to`, `cc` or `bcc`.
-- `to`, `cc`, `bcc` (string arrays, optional): up to 50 addresses each, overriding the recipients taken from the original; Bcc is never taken from it
+- `to`, `cc`, `bcc` (string arrays, optional): up to 50 addresses each. Passing any of them replaces every recipient taken from the original, so list the sender in `to` as well when they should get it.
 - `subject` (string, optional): up to 500 characters; defaults to `Re: <original subject>`
 - `idempotencyKey` (string, optional): up to 200 characters; a repeat with the same key within 15 minutes, while the server runs, returns the first answer and sends nothing again
 
