@@ -4,7 +4,9 @@
 // The draft is expunged, not moved to Trash, and only a message carrying
 // `\Draft` is: sent or received mail is refused whatever id is passed. A
 // draft marked `$sending` is refused too, since send_draft is sending it or
-// does not know whether it went out.
+// does not know whether it went out. Without UIDPLUS, a Drafts folder that
+// holds other messages marked \Deleted is left alone, since a plain EXPUNGE
+// would take them too.
 
 import type { ImapFlow } from "imapflow"
 import { simpleParser } from "mailparser"
@@ -114,6 +116,17 @@ export async function deleteDraft(
           `running. ${NOTHING_DELETED} Check the user's Sent folder with search_emails (mailbox: "Sent") ` +
           "before deciding.",
       )
+    }
+    // Without UIDPLUS the expunge is a plain EXPUNGE, which would take every
+    // message marked \Deleted in Drafts, not only this draft.
+    if (!client.capabilities.has("UIDPLUS")) {
+      const deleted = await client.search({ deleted: true }, { uid: true })
+      if (deleted && deleted.some((other) => other !== uid)) {
+        return errorResult(
+          `The server cannot delete ${draftId} without also removing the other messages marked deleted in ` +
+            `${folder.path}. ${NOTHING_DELETED} The user can delete the draft in their mail app.`,
+        )
+      }
     }
     const parsed = await simpleParser(msg.source)
 

@@ -184,4 +184,28 @@ describe("delete_draft", () => {
     )
     expect(data[1].messages).toHaveLength(1)
   })
+
+  test("without UIDPLUS, leaves Drafts alone while it holds other deleted messages", async () => {
+    const data = folders()
+    data[1].messages.push({
+      uid: 6,
+      date: "2026-10-08T12:00:00Z",
+      subject: "Old",
+      from: "dana@example.com",
+      flags: ["\\Deleted"],
+      source: APP_DRAFT,
+    })
+    const { client, imap } = fakeClient(data, ["MOVE"])
+    const result = await deleteDraft(imap, draftsUid(5))
+    expect(result.isError).toBe(true)
+    expect(result.content[0].text).toContain("Nothing was deleted.")
+    expect(client.commands).toEqual([])
+    expect(data[1].messages).toHaveLength(2)
+
+    data[1].messages.pop()
+    const ok = await deleteDraft(imap, draftsUid(5))
+    expect(ok.isError).toBeUndefined()
+    expect(client.commands).toEqual(["EXPUNGE Drafts"])
+    expect(data[1].messages).toEqual([])
+  })
 })

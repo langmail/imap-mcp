@@ -494,7 +494,7 @@ When `send_draft` is offered, it sends the draft by the same `draftId`.
 
 Changes the mailbox. Access level: `no-send`. Annotated as destructive, so clients may ask before running it.
 
-Deletes one unsent draft for good, such as the earlier version once the agent staged a replacement. The draft is expunged from your Drafts folder, not moved to Trash, and cannot be recovered; afterwards `get_draft` answers that the draft is not found. A message without the `\Draft` flag, sent or received mail, is refused whatever id is passed, and so is a draft `send_draft` is sending or lost track of (the `$sending` keyword). A refusal changes nothing.
+Deletes one unsent draft for good, such as the earlier version once the agent staged a replacement. The draft is expunged from your Drafts folder, not moved to Trash, and cannot be recovered; afterwards `get_draft` answers that the draft is not found. A message without the `\Draft` flag, sent or received mail, is refused whatever id is passed, and so is a draft `send_draft` is sending or lost track of (the `$sending` keyword). On a server without UIDPLUS (RFC 4315), a Drafts folder that holds other messages marked `\Deleted` is left alone, since its expunge would remove them too. A refusal changes nothing.
 
 **Parameters:**
 
