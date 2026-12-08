@@ -54,6 +54,12 @@ vi.mock("./tools/unsubscribe-from-list.js", () => ({
 vi.mock("./tools/send-draft.js", () => ({
   registerSendDraft: vi.fn(),
 }))
+vi.mock("./tools/reply-to-message.js", () => ({
+  registerReplyToMessage: vi.fn(),
+}))
+vi.mock("./tools/forward-message.js", () => ({
+  registerForwardMessage: vi.fn(),
+}))
 vi.mock("./access.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./access.js")>()),
   restrictToAccess: vi.fn(),
@@ -75,6 +81,8 @@ import { registerMoveEmails } from "./tools/move-emails.js"
 import { registerTrashEmails } from "./tools/trash-emails.js"
 import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 import { registerSendDraft } from "./tools/send-draft.js"
+import { registerReplyToMessage } from "./tools/reply-to-message.js"
+import { registerForwardMessage } from "./tools/forward-message.js"
 import { buildInstructions } from "./instructions.js"
 import { pqcWarning } from "./pqc.js"
 
@@ -154,11 +162,13 @@ describe("main", () => {
     })
   })
 
-  it("offers send_draft only with SMTP_HOST set", async () => {
+  it("offers send_draft, reply_to_message and forward_message only with SMTP_HOST set", async () => {
     const { main } = await import("./index.js")
     main()
     await buildServer()
     expect(registerSendDraft).not.toHaveBeenCalled()
+    expect(registerReplyToMessage).not.toHaveBeenCalled()
+    expect(registerForwardMessage).not.toHaveBeenCalled()
     expect(registerCreateDraft).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
@@ -170,6 +180,8 @@ describe("main", () => {
     main()
     await buildServer()
     expect(registerSendDraft).toHaveBeenCalledOnce()
+    expect(registerReplyToMessage).toHaveBeenCalledOnce()
+    expect(registerForwardMessage).toHaveBeenCalledOnce()
     expect(registerCreateDraft).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),

@@ -19,12 +19,14 @@ import { pqcWarning } from "./pqc.js"
 import { type Imap, sharedConnection } from "./tools/imap.js"
 import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
+import { registerForwardMessage } from "./tools/forward-message.js"
 import { registerGetDraft } from "./tools/get-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
 import { registerGetThread } from "./tools/get-thread.js"
 import { registerListDrafts } from "./tools/list-drafts.js"
 import { registerMarkEmails } from "./tools/mark-emails.js"
 import { registerMoveEmails } from "./tools/move-emails.js"
+import { registerReplyToMessage } from "./tools/reply-to-message.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
 import { registerSendDraft, type Smtp } from "./tools/send-draft.js"
 import { registerTrashEmails } from "./tools/trash-emails.js"
@@ -32,7 +34,8 @@ import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 
 /**
  * Builds the server with the tools `level` allows, all running on `imap`.
- * send_draft exists only with an SMTP server to send through.
+ * send_draft, reply_to_message and forward_message exist only with an SMTP
+ * server to send through.
  */
 export function createServer(
   level: AccessLevel,
@@ -60,7 +63,11 @@ export function createServer(
   registerMoveEmails(imap, server)
   registerTrashEmails(imap, server)
   registerUnsubscribeFromList(imap, server)
-  if (smtp) registerSendDraft(imap, smtp, server)
+  if (smtp) {
+    registerSendDraft(imap, smtp, server)
+    registerReplyToMessage(imap, smtp, server)
+    registerForwardMessage(imap, smtp, server)
+  }
   return server
 }
 

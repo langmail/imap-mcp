@@ -147,13 +147,13 @@ export const createDraftShape = {
     ),
 }
 
-type CreateDraftArgs = z.infer<z.ZodObject<typeof createDraftShape>>
+export type CreateDraftArgs = z.infer<z.ZodObject<typeof createDraftShape>>
 
 /** The description; `canSend` when send_draft is offered beside it. */
 export const createDraftDescription = (canSend: boolean) =>
   "Compose a message and stage it in the user's Drafts folder without sending it: a new message, a reply (inReplyTo) or a forward (forwardOf). " +
   (canSend
-    ? "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review it, then send it from their mail app or have it sent with send_draft. "
+    ? "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review it, then send it from their mail app or have it sent with send_draft. To send a reply or forward at once, without a review, use reply_to_message or forward_message. "
     : "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review, edit and send from their mail app, and this server never sends mail. ") +
   "For a reply, the recipients, the Re: subject and the In-Reply-To/References headers come from the original, so the draft lands in the same conversation in every mail client, and the original is quoted below the new text. " +
   "A forward carries the original's body and files. Files of your own go in attachments as base64 content; there is no file path. " +
@@ -354,6 +354,7 @@ function htmlText(source: Buffer): string {
 /** The parsed address fields, or an error naming the first invalid entry. */
 function parseRecipients(
   args: CreateDraftArgs,
+  nothing: string,
 ): Record<"to" | "cc" | "bcc", Mailbox[] | undefined> | ToolResult {
   const out: Record<string, Mailbox[] | undefined> = {}
   for (const field of ["to", "cc", "bcc"] as const) {
@@ -364,7 +365,7 @@ function parseRecipients(
       const m = parseMailbox(entry)
       if (!m) {
         return errorResult(
-          `Not a valid email address: ${entry}. Pass a bare address (person@example.com) or "Name <person@example.com>". ${NOTHING_STAGED}`,
+          `Not a valid email address: ${entry}. Pass a bare address (person@example.com) or "Name <person@example.com>". ${nothing}`,
         )
       }
       parsed.push(m)
@@ -377,12 +378,37 @@ function parseRecipients(
 const isError = (x: unknown): x is ToolResult =>
   typeof x === "object" && x !== null && "content" in x && "isError" in x
 
+/** A draft stageDraft put in Drafts. */
+export interface Staged {
+  draftId: string
+  /** What the result says beyond the draft itself, such as a quote left off. */
+  notes: string[]
+  /** create_draft's result text. */
+  text: string
+}
+
+/** How a refusal ends; reply_to_message and forward_message say "Nothing was sent.". */
+export interface StageOptions {
+  canSend?: boolean
+  nothing?: string
+}
+
 /** Stages the draft; every refusal is a tool error that names what to do. */
 export async function createDraft(
   imap: Imap,
   args: CreateDraftArgs,
   canSend = false,
 ): Promise<ToolResult> {
+  const staged = await stageDraft(imap, args, { canSend })
+  return isError(staged) ? staged : textResult(staged.text)
+}
+
+/** Stages the draft and says what it staged, or refuses with a tool error. */
+export async function stageDraft(
+  imap: Imap,
+  args: CreateDraftArgs,
+  { canSend = false, nothing = NOTHING_STAGED }: StageOptions = {},
+): Promise<ToolResult | Staged> {
   const replying = args.inReplyTo !== undefined
   const forwarding = args.forwardOf !== undefined
   const explicit = [args.to, args.cc, args.bcc].some((l) => l !== undefined)
@@ -394,19 +420,19 @@ export async function createDraft(
       args.quoteOriginal !== undefined)
   ) {
     return errorResult(
-      `\`forwardOf\` cannot be combined with \`inReplyTo\`, \`replyAll\` or \`quoteOriginal\`: a draft forwards a message or replies to one. ${NOTHING_STAGED}`,
+      `\`forwardOf\` cannot be combined with \`inReplyTo\`, \`replyAll\` or \`quoteOriginal\`: a draft forwards a message or replies to one. ${nothing}`,
     )
   }
   if (replying && args.replyAll && explicit) {
     return errorResult(
-      `replyAll cannot be combined with to/cc/bcc. Pass replyAll alone to answer everyone, or list the recipients yourself. ${NOTHING_STAGED}`,
+      `replyAll cannot be combined with to/cc/bcc. Pass replyAll alone to answer everyone, or list the recipients yourself. ${nothing}`,
     )
   }
   if (!forwarding && args.text === undefined && args.html === undefined) {
     return errorResult("Provide a body: `text`, `html`, or both.")
   }
 
-  const recipients = parseRecipients(args)
+  const recipients = parseRecipients(args, nothing)
   if (isError(recipients)) return recipients
   const total = (lists: (Mailbox[] | undefined)[]) =>
     lists.reduce((n, l) => n + (l?.length ?? 0), 0)
@@ -415,7 +441,7 @@ export async function createDraft(
     total([recipients.to, recipients.cc, recipients.bcc]) === 0
   ) {
     return errorResult(
-      `Provide recipients: \`to\` (or \`cc\`/\`bcc\`). A forward never takes them from the original. ${NOTHING_STAGED}`,
+      `Provide recipients: \`to\` (or \`cc\`/\`bcc\`). A forward never takes them from the original. ${nothing}`,
     )
   }
   if (
@@ -424,7 +450,7 @@ export async function createDraft(
     total([recipients.to, recipients.cc, recipients.bcc]) === 0
   ) {
     return errorResult(
-      `Provide recipients: \`to\` (or \`cc\`/\`bcc\`), or \`inReplyTo\` to derive them from the message being answered. ${NOTHING_STAGED}`,
+      `Provide recipients: \`to\` (or \`cc\`/\`bcc\`), or \`inReplyTo\` to derive them from the message being answered. ${nothing}`,
     )
   }
 
@@ -432,7 +458,7 @@ export async function createDraft(
   const from = fromInput ? parseMailbox(fromInput) : undefined
   if (args.from !== undefined && !from) {
     return errorResult(
-      `Not a valid email address: ${args.from}. Pass a bare address or "Name <address>". ${NOTHING_STAGED}`,
+      `Not a valid email address: ${args.from}. Pass a bare address or "Name <address>". ${nothing}`,
     )
   }
 
@@ -458,7 +484,7 @@ export async function createDraft(
       const original = await readOriginal(client, args.inReplyTo!)
       if (!original) {
         return errorResult(
-          `Cannot reply: message not found: ${args.inReplyTo}. ${NOTHING_STAGED} Find it with search_emails.`,
+          `Cannot reply: message not found: ${args.inReplyTo}. ${nothing} Find it with search_emails.`,
         )
       }
       const sender = mailboxesOf(
@@ -478,7 +504,7 @@ export async function createDraft(
         if (to.length === 0 && cc.length > 0) [to, cc] = [cc, []]
         if (to.length === 0) {
           return errorResult(
-            `Cannot stage a reply to ${args.inReplyTo}: it leaves no recipient, since the account sent it to itself. Pass \`to\` for a follow-up. ${NOTHING_STAGED}`,
+            `Cannot stage a reply to ${args.inReplyTo}: it leaves no recipient, since the account sent it to itself. Pass \`to\` for a follow-up. ${nothing}`,
           )
         }
       }
@@ -517,7 +543,7 @@ export async function createDraft(
       const original = await readOriginal(client, args.forwardOf!)
       if (!original) {
         return errorResult(
-          `Cannot forward: message not found: ${args.forwardOf}. ${NOTHING_STAGED} Find it with search_emails.`,
+          `Cannot forward: message not found: ${args.forwardOf}. ${nothing} Find it with search_emails.`,
         )
       }
       subject ??= prefixed("Fwd:", /^(fwd?|fw):/i, original.subject)
@@ -540,7 +566,9 @@ export async function createDraft(
     const drafts = await openDraftsFolder(client)
     if (!drafts) {
       return errorResult(
-        "This account has no Drafts folder, so a draft cannot be staged.",
+        nothing === NOTHING_STAGED
+          ? "This account has no Drafts folder, so a draft cannot be staged."
+          : `This account has no Drafts folder, so the message cannot be composed. ${nothing}`,
       )
     }
 
@@ -573,7 +601,7 @@ export async function createDraft(
       ])
     } catch (err) {
       return errorResult(
-        `The server refused this draft: ${errorMessage(err)}. ${NOTHING_STAGED}`,
+        `The server refused this draft: ${errorMessage(err)}. ${nothing}`,
       )
     }
 
@@ -603,7 +631,7 @@ export async function createDraft(
         : `body (html): ${preview((html ?? "").replace(/<[^>]*>/g, " "))}`,
       ...notes,
     ]
-    return textResult(lines.join("\n"))
+    return { draftId, notes, text: lines.join("\n") }
   })
 }
 
