@@ -50,8 +50,8 @@ export function createServer(
   restrictToAccess(server, level)
 
   registerCreateDraft(imap, server, canSend)
-  registerListDrafts(imap, server)
-  registerGetDraft(imap, server)
+  registerListDrafts(imap, server, canSend)
+  registerGetDraft(imap, server, canSend)
   registerSearchEmails(imap, server)
   registerGetEmail(imap, server)
   registerGetThread(imap, server)

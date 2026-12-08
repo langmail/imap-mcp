@@ -196,24 +196,32 @@ describe("send_draft", () => {
     const client = new Client({ name: "client", version: "0" })
     await client.connect(clientSide)
     const { tools } = await client.listTools()
-    return { client, names: tools.map((t) => t.name).sort() }
+    const naming = tools
+      .filter((t) => t.name !== "send_draft")
+      .filter((t) => t.description?.includes("send_draft"))
+      .map((t) => t.name)
+      .sort()
+    return { client, names: tools.map((t) => t.name).sort(), naming }
   }
 
   it("is offered with an SMTP server at the everything level", async () => {
-    const { client, names } = await listed("everything", true)
+    const { client, names, naming } = await listed("everything", true)
     expect(names).toEqual([...ALL_TOOLS, "send_draft"].sort())
+    expect(naming).toEqual(["create_draft", "get_draft", "list_drafts"])
     expect(client.getInstructions()).toContain("send_draft")
   })
 
   it("is not offered without an SMTP server", async () => {
-    const { client, names } = await listed("everything", false)
+    const { client, names, naming } = await listed("everything", false)
     expect(names).toEqual(ALL_TOOLS)
+    expect(naming).toEqual([])
     expect(client.getInstructions()).not.toContain("send_draft")
   })
 
   it("is hidden and refused under no-send", async () => {
-    const { client, names } = await listed("no-send", true)
+    const { client, names, naming } = await listed("no-send", true)
     expect(names).not.toContain("send_draft")
+    expect(naming).toEqual([])
     expect(names).toContain("create_draft")
     const result = await client.callTool({
       name: "send_draft",

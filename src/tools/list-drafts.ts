@@ -57,11 +57,15 @@ export const listDraftsShape = {
 
 type ListDraftsArgs = z.output<z.ZodObject<typeof listDraftsShape>>
 
-export const LIST_DRAFTS_DESCRIPTION =
+/** The description; `canSend` when send_draft is offered beside it. */
+export const listDraftsDescription = (canSend: boolean) =>
   "List the drafts staged in the user's Drafts folder, newest first, optionally narrowed by a subject or " +
   "recipient match and a window on when each was last staged or edited. Use this to find a draft you staged in an earlier session, " +
   "to spot a stale or duplicate copy before staging another, or to report to the user what is waiting " +
-  "to be sent. Each draft comes with its draftId — which get_draft accepts — " +
+  "to be sent. Each draft comes with its draftId — which get_draft " +
+  (canSend
+    ? "and send_draft accept, also for a draft the user wrote in their mail app — "
+    : "accepts — ") +
   "plus sender, every recipient including bcc, subject, when it was last staged or edited, " +
   "a body preview and its attachments. Use get_draft to read one draft in full, and search_emails to " +
   "search mail that has already been sent or received. " +
@@ -189,12 +193,16 @@ export async function listDrafts(
   })
 }
 
-export function registerListDrafts(imap: Imap, server: McpServer) {
+export function registerListDrafts(
+  imap: Imap,
+  server: McpServer,
+  canSend = false,
+) {
   server.registerTool(
     "list_drafts",
     {
       title: "List drafts",
-      description: LIST_DRAFTS_DESCRIPTION,
+      description: listDraftsDescription(canSend),
       inputSchema: z.object(listDraftsShape),
       annotations: READ_ONLY,
     },

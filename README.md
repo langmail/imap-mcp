@@ -468,7 +468,7 @@ Lists the drafts in your Drafts folder, newest first, including drafts you wrote
 }
 ```
 
-A draft `create_draft` saved shows the `draftId` that call returned. A draft without the `$draftid:` keyword, such as one written in your mail app, gets an id made of its folder, UIDVALIDITY and UID; it changes when the draft is saved again as a new message.
+A draft `create_draft` saved shows the `draftId` that call returned. A draft without the `$draftid:` keyword, such as one written in your mail app, gets an id made of its folder, UIDVALIDITY and UID; it changes when the draft is saved again as a new message. When `send_draft` is offered, it takes either id.
 
 ### `get_draft`
 
@@ -479,6 +479,8 @@ Reads one draft back as it will be sent: the sender, every recipient including B
 **Parameters:**
 
 - `draftId` (string, required): the `draftId` from `create_draft` or `list_drafts`
+
+When `send_draft` is offered, it sends the draft by the same `draftId`.
 
 **Example:**
 
@@ -492,13 +494,15 @@ Reads one draft back as it will be sent: the sender, every recipient including B
 
 Reaches other people. Access level: `everything`, and only offered when `SMTP_HOST` is set ([Sending mail](#sending-mail)).
 
-Sends a draft that `create_draft` staged. This delivers it to its recipients and cannot be undone. The message goes to the SMTP server as it was staged, without its `Bcc` header, to every To, Cc and Bcc address. Then imap-mcp keeps exactly one copy in the Sent folder (the `\Sent` special-use attribute) and removes the draft from Drafts: when the server files sent mail itself, as Gmail does, imap-mcp keeps that copy; otherwise it moves the draft to Sent.
+Sends a draft from your Drafts folder: one `create_draft` staged, or any other draft `list_drafts` lists, such as one you wrote in your mail app. This delivers it to its recipients and cannot be undone. The message goes to the SMTP server as it was staged, without its `Bcc` header, to every To, Cc and Bcc address. Then imap-mcp keeps exactly one copy in the Sent folder (the `\Sent` special-use attribute) and removes the draft from Drafts: when the server files sent mail itself, as Gmail does, imap-mcp keeps that copy; otherwise it moves the draft to Sent.
 
-A second send of the same draft is refused: while the first one runs, after it went out, and after a send whose outcome is unknown, such as a timeout. The draft carries the keyword `$sending` while it is being sent, and keeps it when the outcome is unknown, so a restart does not send it again. When the SMTP server refuses the message, the result quotes its reply and the draft stays a draft.
+A second send of the same draft is refused: while the first one runs, after it went out, and after a send whose outcome is unknown, such as a timeout. The draft carries the keyword `$sending` while it is being sent, and keeps it when the outcome is unknown, so a restart does not send it again. When the SMTP server refuses the message, the result quotes its reply and the draft stays a draft, with the same `draftId`.
+
+A draft you wrote in your mail app gets a new `draftId` each time the app saves it again; an old id is refused, nothing is sent, and the agent is told to call `list_drafts` for the current one. When `send_draft` takes such a draft, it adds a `$draftid:` keyword derived from its id, in the same step as `$sending`, and the copy in Sent keeps it, so a repeat call is refused as already sent, also after a restart. On a server that keeps no keywords, a repeat is refused because the draft is no longer in Drafts.
 
 **Parameters:**
 
-- `draftId` (string, required): the `draftId` `create_draft` returned
+- `draftId` (string, required): the `draftId` `create_draft` returned, or the one `list_drafts` or `get_draft` shows
 - `idempotencyKey` (string, optional): up to 200 characters; a repeat with the same key within 15 minutes, while the server runs, returns the first answer and sends nothing again
 
 **Example:**

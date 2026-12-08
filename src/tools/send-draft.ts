@@ -1,5 +1,5 @@
-// send_draft: sends a draft create_draft staged, over SMTP, and leaves one
-// copy in Sent. Shaped like langmail-mcp's send_draft. The differences are in
+// send_draft: sends a draft, staged by create_draft or written in a mail app,
+// over SMTP, and leaves one copy in Sent. Shaped like langmail-mcp's send_draft. The differences are in
 // the description: on IMAP, delivery (SMTP) and filing (IMAP) are two steps,
 // and the result carries no threadId, blobId or messageId.
 //
@@ -8,7 +8,7 @@
 //   2. deliver: hand the bytes to the SMTP server, without the Bcc header;
 //   3. file: keep exactly one copy in Sent and none in Drafts.
 
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import type { ImapFlow } from "imapflow"
 import { simpleParser, type ParsedMail } from "mailparser"
 import { z } from "zod"
@@ -17,13 +17,16 @@ import { McpServer } from "@modelcontextprotocol/server"
 import { preview } from "./create-draft.js"
 import {
   draftIdKeyword,
+  draftIdOf,
   formatMailbox,
   mailboxesOf,
   openDraftsFolder,
+  resolveDraft,
   type Mailbox,
 } from "./drafts.js"
 import {
   OUTWARD_DESTRUCTIVE,
+  decodeMessageId,
   errorMessage,
   errorResult,
   examine,
@@ -63,7 +66,9 @@ export const sendDraftShape = {
   draftId: z
     .string()
     .min(1)
-    .describe("The draft to send: the draftId create_draft returned."),
+    .describe(
+      "The draft to send: the draftId create_draft returned, or one list_drafts or get_draft shows. A draft the user wrote in their mail app gets a new draftId each time the app saves it again.",
+    ),
   idempotencyKey: z
     .string()
     .min(1)
@@ -77,8 +82,9 @@ export const sendDraftShape = {
 type SendDraftArgs = z.infer<z.ZodObject<typeof sendDraftShape>>
 
 export const SEND_DRAFT_DESCRIPTION =
-  "Send a draft that create_draft staged in the user's Drafts folder: this delivers it to its recipients and cannot be undone. " +
-  "Use it only once the user has reviewed this draft and asked for it to be sent; to write or change a message without sending it, use create_draft, which returns the draftId this tool takes. " +
+  "Send a draft from the user's Drafts folder: this delivers it to its recipients and cannot be undone. " +
+  "It takes the draftId create_draft returned, or the one list_drafts or get_draft shows, also for a draft the user wrote in their mail app; that draft gets a new draftId each time the app saves it again, so take its id from list_drafts just before sending. " +
+  "Use it only once the user has reviewed this draft and asked for it to be sent; to write a message without sending it, use create_draft. " +
   "On IMAP, sending is two steps: the SMTP server delivers the message, then this server leaves one copy in Sent and removes the draft from Drafts. If the second step fails, the result says the message went out anyway and must not be sent again. " +
   "A second send of the same draft is refused, and a repeat with the same idempotencyKey returns the first answer. Recipients on Bcc get the message without seeing each other. " +
   "Returns the sender, recipients, subject and a preview of the body."
@@ -87,6 +93,10 @@ export const SEND_DRAFT_DESCRIPTION =
 interface Reserved {
   draftsPath: string
   uid: number
+  /** The `$draftid:` keyword that marks the draft and its copy in Sent. */
+  keyword: string
+  /** Whether this call added `keyword` to the draft (a mail-app draft). */
+  stamped: boolean
   /** The bytes as they go out and into Sent, Bcc header included. */
   raw: Buffer
   /** Whether `raw` differs from the draft (a Message-ID was added). */
@@ -112,23 +122,39 @@ export function withoutHeader(raw: Buffer, name: string): Buffer {
   return Buffer.from(kept.join("") + (split ? text.slice(split) : ""), "latin1")
 }
 
+/**
+ * The id that marks a draft written in a mail app, and its copy in Sent,
+ * once send_draft took it: derived from its `u.` id, so a repeat call after
+ * a restart finds it, and a token as a keyword needs.
+ */
+export const sendStamp = (draftId: string) =>
+  `u-${createHash("sha256").update(draftId).digest("base64url").slice(0, 32)}`
+
+const isDraftIdKeyword = (flag: string) =>
+  flag.toLowerCase().startsWith("$draftid:")
+
 /** Phase 1: the draft, marked `$sending`, or a refusal. */
 async function reserve(
   client: ImapFlow,
   draftId: string,
 ): Promise<Reserved | ToolResult> {
-  const draftsPath = (await openDraftsFolder(client))?.path
-  if (!draftsPath) {
+  const folder = await openDraftsFolder(client)
+  if (!folder) {
     return errorResult(
       `This account has no Drafts folder, so the draft cannot be sent. ${NOTHING_SENT}`,
     )
   }
-  const keyword = draftIdKeyword(draftId)
-  const [uid] = (await client.search({ keyword }, { uid: true })) || []
+  const draftsPath = folder.path
+  // A draft a mail app wrote has a `u.` id (its folder, UIDVALIDITY and UID).
+  const byUid = decodeMessageId(draftId)?.kind === "uid"
+  const uid = await resolveDraft(client, folder, draftId)
   if (uid === undefined) {
+    const keyword = draftIdKeyword(byUid ? sendStamp(draftId) : draftId)
     if (await inSent(client, keyword)) return alreadySent(draftId)
     return errorResult(
-      `Draft not found: ${draftId}. ${NOTHING_SENT} Pass the draftId create_draft returned, or stage the message again with create_draft.`,
+      byUid
+        ? `${draftId} is no longer in Drafts: the mail app may have saved the draft again, which gives it a new draftId, or it was sent or deleted. ${NOTHING_SENT} Call list_drafts for the draft's current draftId.`
+        : `Draft not found: ${draftId}. ${NOTHING_SENT} Pass the draftId create_draft returned, or find the draft with list_drafts.`,
     )
   }
   const msg = await client.fetchOne(
@@ -138,7 +164,7 @@ async function reserve(
   )
   if (!msg || !msg.source) {
     return errorResult(
-      `Draft not found: ${draftId}. ${NOTHING_SENT} Stage the message again with create_draft.`,
+      `Draft not found: ${draftId}. ${NOTHING_SENT} Find the draft with list_drafts.`,
     )
   }
   const flags = msg.flags ?? new Set<string>()
@@ -147,13 +173,25 @@ async function reserve(
       `An earlier send of ${draftId} failed without saying whether the message went out, or is still running elsewhere, so it was NOT sent again. ${CHECK_SENT}; if it never went out, the user can send the draft from their mail app.`,
     )
   }
-  if (!flags.has("\\Draft")) return alreadySent(draftId)
+  // Some mail apps save drafts without \Draft, so only a draft that carried
+  // a draft id before this call counts as sent without it.
+  if (!flags.has("\\Draft") && [...flags].some(isDraftIdKeyword)) {
+    return alreadySent(draftId)
+  }
+  // The keyword the draft carries, or else the stamp this call adds.
+  let keyword = draftIdKeyword(draftId)
+  let stamped = false
+  if (byUid) {
+    const ownId = draftIdOf({ uid, flags }, folder)
+    stamped = decodeMessageId(ownId)?.kind === "uid"
+    keyword = draftIdKeyword(stamped ? sendStamp(draftId) : ownId)
+  }
 
   const parsed = await simpleParser(msg.source)
   const [from] = mailboxesOf(parsed.from)
   if (!from) {
     return errorResult(
-      `Draft ${draftId} has no sender address, so it cannot be sent. ${NOTHING_SENT} Stage it again with create_draft, which sets the sender.`,
+      `Draft ${draftId} has no sender address, so it cannot be sent. ${NOTHING_SENT} Ask the user to add a sender to the draft in their mail app, or stage a new message with create_draft, which sets the sender.`,
     )
   }
   const recipients = [
@@ -163,7 +201,7 @@ async function reserve(
   ].map((m) => m.address)
   if (recipients.length === 0) {
     return errorResult(
-      `Draft ${draftId} has no recipients, so it cannot be sent. ${NOTHING_SENT} Stage it again with create_draft and pass to, cc or bcc.`,
+      `Draft ${draftId} has no recipients, so it cannot be sent. ${NOTHING_SENT} Ask the user to add recipients to the draft in their mail app, or stage a new message with create_draft and pass to, cc or bcc.`,
     )
   }
 
@@ -179,10 +217,17 @@ async function reserve(
     raw = Buffer.concat([Buffer.from(`Message-ID: ${messageId}\r\n`), raw])
   }
 
-  await client.messageFlagsAdd(String(uid), [SENDING_KEYWORD], { uid: true })
+  // The stamp goes into the same store as `$sending`, so a repeat finds it.
+  await client.messageFlagsAdd(
+    String(uid),
+    stamped ? [SENDING_KEYWORD, keyword] : [SENDING_KEYWORD],
+    { uid: true },
+  )
   return {
     draftsPath,
     uid,
+    keyword,
+    stamped,
     raw,
     rewritten,
     messageId,
@@ -232,7 +277,7 @@ async function file(
   draftId: string,
   delays: number[],
 ): Promise<string> {
-  const keyword = draftIdKeyword(draftId)
+  const { keyword } = r
   const uid = String(r.uid)
   const sent = findPlace(await selectableFolders(client), "Sent")
   if (!sent) {
@@ -371,9 +416,12 @@ export async function sendDraft(
       if (nothingDelivered(err)) {
         const cleared = await imap(async (client) => {
           await client.mailboxOpen(reserved.draftsPath)
+          // Without the stamp, the draft keeps the draftId it was sent by.
           return client.messageFlagsRemove(
             String(reserved.uid),
-            [SENDING_KEYWORD],
+            reserved.stamped
+              ? [SENDING_KEYWORD, reserved.keyword]
+              : [SENDING_KEYWORD],
             { uid: true },
           )
         }).catch(() => false)
