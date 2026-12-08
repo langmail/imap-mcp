@@ -1,3 +1,15 @@
+# [4.1.0](https://github.com/langmail/imap-mcp/compare/v4.0.0...v4.1.0) (2026-12-08)
+
+
+### Bug Fixes
+
+* keep compiled tests out of the published package ([#112](https://github.com/langmail/imap-mcp/issues/112)) ([75a333c](https://github.com/langmail/imap-mcp/commit/75a333c9d0caf13baf9b9c8f2c5bc173034d8f94)), closes [#99](https://github.com/langmail/imap-mcp/issues/99)
+
+
+### Features
+
+* **drafts:** list and read staged drafts with list_drafts and get_draft ([#111](https://github.com/langmail/imap-mcp/issues/111)) ([a033a36](https://github.com/langmail/imap-mcp/commit/a033a365a2a970e44e38eb2c060dcfec3d444df1)), closes [#57](https://github.com/langmail/imap-mcp/issues/57)
+
 # [4.0.0](https://github.com/langmail/imap-mcp/compare/v3.0.0...v4.0.0) (2026-12-07)
 
 

@@ -162,7 +162,7 @@ export const GET_EMAIL_DESCRIPTION =
   "search again if it is not found. Attachments are listed after the body with filename, media type " +
   'and size; parts marked "inline" are images referenced by the HTML body (logos, ' +
   "signatures) rather than genuine documents. Attachment contents are never returned here. " +
-  "This tool never shows bcc. Fetching a message does not mark it read. " +
+  "This tool never shows bcc; to read a staged draft with its bcc, use get_draft with the draftId from list_drafts. Fetching a message does not mark it read. " +
   SAFETY_LINE
 
 export function registerGetEmail(imap: Imap, server: McpServer) {

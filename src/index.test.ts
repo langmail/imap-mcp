@@ -21,6 +21,12 @@ vi.mock("imapflow")
 vi.mock("./tools/create-draft.js", () => ({
   registerCreateDraft: vi.fn(),
 }))
+vi.mock("./tools/list-drafts.js", () => ({
+  registerListDrafts: vi.fn(),
+}))
+vi.mock("./tools/get-draft.js", () => ({
+  registerGetDraft: vi.fn(),
+}))
 vi.mock("./tools/search-emails.js", () => ({
   registerSearchEmails: vi.fn(),
 }))
@@ -58,6 +64,8 @@ vi.mock("./pqc.js", () => ({
 }))
 
 import { registerCreateDraft } from "./tools/create-draft.js"
+import { registerListDrafts } from "./tools/list-drafts.js"
+import { registerGetDraft } from "./tools/get-draft.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
 import { registerGetEmail } from "./tools/get-email.js"
 import { registerGetThread } from "./tools/get-thread.js"
@@ -118,6 +126,8 @@ describe("main", () => {
 
     // Every tool is registered with the same shared connection
     const imap = vi.mocked(registerCreateDraft).mock.calls[0][0]
+    expect(vi.mocked(registerListDrafts).mock.calls[0][0]).toBe(imap)
+    expect(vi.mocked(registerGetDraft).mock.calls[0][0]).toBe(imap)
     expect(vi.mocked(registerSearchEmails).mock.calls[0][0]).toBe(imap)
     expect(vi.mocked(registerGetEmail).mock.calls[0][0]).toBe(imap)
     expect(vi.mocked(registerGetThread).mock.calls[0][0]).toBe(imap)

@@ -11,7 +11,7 @@
 
 <p align="center">
   <b>IMAP MCP server: your AI agent searches, reads, files, drafts and sends email in any IMAP mailbox.</b><br>
-  Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, files them with <code>archive_emails</code>, <code>move_emails</code> and <code>trash_emails</code>, marks them with <code>mark_emails</code>, and saves drafts for you to review with <code>create_draft</code>, which <code>send_draft</code> sends once you approve, when an SMTP server is set. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
+  Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, files them with <code>archive_emails</code>, <code>move_emails</code> and <code>trash_emails</code>, marks them with <code>mark_emails</code>, saves drafts for you to review with <code>create_draft</code>, lists and reads them back with <code>list_drafts</code> and <code>get_draft</code>, and sends them with <code>send_draft</code> once you approve, when an SMTP server is set. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
 </p>
 
 <p align="center">
@@ -208,11 +208,11 @@ imap-mcp runs on your computer, started by your MCP client, and logs in to one m
 
 `--access` or `MCP_ACCESS` sets what the agent may do through imap-mcp. The flag wins when both are set; changing the level needs a restart of the server.
 
-| Level                  | The agent may                                                   | Tools                                                                                                                                                                                         |
-| ---------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`                                                                                                                                                    |
-| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`                                                                    |
-| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `unsubscribe_from_list`, and `send_draft` when `SMTP_HOST` is set |
+| Level                  | The agent may                                                   | Tools                                                                                                                                                                                                                     |
+| ---------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`                                                                                                                                                    |
+| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`                                                                    |
+| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `unsubscribe_from_list`, and `send_draft` when `SMTP_HOST` is set |
 
 A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. An unknown value stops the server at start with exit code 2. The level is logged on stderr at start.
 
@@ -447,6 +447,46 @@ Composes a new message, a reply or a forward and saves it in your Drafts folder,
 The tool saves the draft to the folder your server marks as the drafts folder (the `\Drafts` special-use attribute, RFC 6154), such as `[Gmail]/Drafts` on Gmail. If the server marks no folder that way, it tries `INBOX.Drafts`, then `Drafts`.
 
 The result lists the sender, recipients, subject, attachments and a preview of the body, and a `draftId: <id>` line. The id names the draft as saved: the draft carries it as the keyword `$draftid:<id>`, so a keyword search of the Drafts folder finds the draft by it. A mail client that saves an edited draft as a new message may leave the keyword behind.
+
+### `list_drafts`
+
+Only reads the mailbox. Access level: `read-only`.
+
+Lists the drafts in your Drafts folder, newest first, including drafts you wrote in your mail app. Each comes with its `draftId`, when it was last saved, the sender, every recipient including Bcc, the subject, whether it replies to a conversation, the first 500 characters of the body and its attachments' names, types and sizes. Listing writes nothing to the mailbox.
+
+**Parameters** (all optional):
+
+- `query` (string): whole words matched against the subject and the To, Cc and Bcc names and addresses, such as `invoice`, `Nadia` or `example.org`; a fragment of a word matches nothing, and the body is not searched. Up to 200 characters.
+- `after` / `before` (UTC ISO-8601 timestamp): only drafts last saved on/after, or strictly before, this time
+- `limit` (number): how many drafts to return, 1–50, default 20. When more match, the result says how many it left out.
+
+**Example:**
+
+```json
+{
+  "query": "Nadia"
+}
+```
+
+A draft `create_draft` saved shows the `draftId` that call returned. A draft without the `$draftid:` keyword, such as one written in your mail app, gets an id made of its folder, UIDVALIDITY and UID; it changes when the draft is saved again as a new message.
+
+### `get_draft`
+
+Only reads the mailbox. Access level: `read-only`.
+
+Reads one draft back as it will be sent: the sender, every recipient including Bcc, the subject, whether it replies to a conversation, the first 500 characters of the body and its attachments' names, types and sizes.
+
+**Parameters:**
+
+- `draftId` (string, required): the `draftId` from `create_draft` or `list_drafts`
+
+**Example:**
+
+```json
+{
+  "draftId": "6b1f3c2e-8d4a-4e7b-9a10-2c5d7e9f0a11"
+}
+```
 
 ### `send_draft`
 

@@ -14,14 +14,14 @@ import { simpleParser, type ParsedMail } from "mailparser"
 import { z } from "zod"
 import { McpServer } from "@modelcontextprotocol/server"
 
+import { preview } from "./create-draft.js"
 import {
   draftIdKeyword,
   formatMailbox,
   mailboxesOf,
   openDraftsFolder,
-  preview,
   type Mailbox,
-} from "./create-draft.js"
+} from "./drafts.js"
 import {
   OUTWARD_DESTRUCTIVE,
   errorMessage,
@@ -117,7 +117,7 @@ async function reserve(
   client: ImapFlow,
   draftId: string,
 ): Promise<Reserved | ToolResult> {
-  const draftsPath = await openDraftsFolder(client)
+  const draftsPath = (await openDraftsFolder(client))?.path
   if (!draftsPath) {
     return errorResult(
       `This account has no Drafts folder, so the draft cannot be sent. ${NOTHING_SENT}`,
