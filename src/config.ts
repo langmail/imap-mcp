@@ -4,6 +4,7 @@
 // fails with an error that names the settings to set, without connecting.
 
 import { ImapFlow } from "imapflow"
+import type { SMTPTransportOptions } from "nodemailer/lib/smtp-transport"
 
 /** The settings without which no tool call can reach the mailbox. */
 export const REQUIRED_SETTINGS = [
@@ -67,5 +68,30 @@ export function clientFactory(env: Env): () => ImapFlow {
   return () => {
     if (missing.length) throw new Error(setupErrorText(missing))
     return new ImapFlow(config)
+  }
+}
+
+/**
+ * The SMTP server send_draft delivers through, or undefined when SMTP_HOST is
+ * not set: then send_draft is not offered. SMTP_USE_SSL defaults to true
+ * (port 465); false upgrades the connection with STARTTLS and refuses a
+ * server that offers none, so the password never travels in clear text. The
+ * login defaults to the IMAP one.
+ */
+export function smtpOptions(env: Env): SMTPTransportOptions | undefined {
+  const host = env.SMTP_HOST?.trim()
+  if (!host) return undefined
+  const secure = env.SMTP_USE_SSL !== "false"
+  return {
+    host,
+    port: parseInt(env.SMTP_PORT || "465"),
+    secure,
+    requireTLS: !secure,
+    auth: {
+      user: env.SMTP_USERNAME || env.IMAP_USERNAME || "",
+      pass: env.SMTP_PASSWORD || env.IMAP_PASSWORD || "",
+    },
+    // nodemailer logs nothing by default; stdout carries the MCP protocol.
+    logger: false,
   }
 }

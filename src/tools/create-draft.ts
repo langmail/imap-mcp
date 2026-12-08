@@ -149,9 +149,12 @@ export const createDraftShape = {
 
 type CreateDraftArgs = z.infer<z.ZodObject<typeof createDraftShape>>
 
-export const CREATE_DRAFT_DESCRIPTION =
+/** The description; `canSend` when send_draft is offered beside it. */
+export const createDraftDescription = (canSend: boolean) =>
   "Compose a message and stage it in the user's Drafts folder without sending it: a new message, a reply (inReplyTo) or a forward (forwardOf). " +
-  "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review, edit and send from their mail app, and this server never sends mail. " +
+  (canSend
+    ? "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review it, then send it from their mail app or have it sent with send_draft. "
+    : "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review, edit and send from their mail app, and this server never sends mail. ") +
   "For a reply, the recipients, the Re: subject and the In-Reply-To/References headers come from the original, so the draft lands in the same conversation in every mail client, and the original is quoted below the new text. " +
   "A forward carries the original's body and files. Files of your own go in attachments as base64 content; there is no file path. " +
   "Returns the draftId, the sender, recipients, subject and a preview of the body. " +
@@ -378,6 +381,7 @@ const isError = (x: unknown): x is ToolResult =>
 export async function createDraft(
   imap: Imap,
   args: CreateDraftArgs,
+  canSend = false,
 ): Promise<ToolResult> {
   const replying = args.inReplyTo !== undefined
   const forwarding = args.forwardOf !== undefined
@@ -575,7 +579,9 @@ export async function createDraft(
 
     const list = (l: Mailbox[]) => l.map(formatMailbox).join(", ")
     const lines = [
-      "Draft staged in Drafts. Nothing has been sent: it waits in the Drafts folder for the user to review and send from their mail app.",
+      canSend
+        ? "Draft staged in Drafts. Nothing has been sent: it waits in the Drafts folder for the user to review, then send from their mail app or with send_draft once they approve."
+        : "Draft staged in Drafts. Nothing has been sent: it waits in the Drafts folder for the user to review and send from their mail app.",
       `draftId: ${draftId}`,
       ...(from ? [`from: ${formatMailbox(from)}`] : []),
       ...(to.length ? [`to: ${list(to)}`] : []),
@@ -601,19 +607,23 @@ export async function createDraft(
   })
 }
 
-const preview = (s: string) => {
+export const preview = (s: string) => {
   const flat = s.replace(/\s+/g, " ").trim()
   return flat.length > PREVIEW_CHARS ? `${flat.slice(0, PREVIEW_CHARS)}…` : flat
 }
 
-export function registerCreateDraft(imap: Imap, server: McpServer) {
+export function registerCreateDraft(
+  imap: Imap,
+  server: McpServer,
+  canSend = false,
+) {
   // Answers by idempotencyKey, kept while the server runs.
   const answered = new Map<string, { at: number; result: ToolResult }>()
   server.registerTool(
     "create_draft",
     {
       title: "Create draft",
-      description: CREATE_DRAFT_DESCRIPTION,
+      description: createDraftDescription(canSend),
       inputSchema: z.object(createDraftShape),
       annotations: ACCOUNT_WRITE,
     },
@@ -625,7 +635,7 @@ export function registerCreateDraft(imap: Imap, server: McpServer) {
       const key = args.idempotencyKey
       const earlier = key === undefined ? undefined : answered.get(key)
       if (earlier) return earlier.result
-      const result = await createDraft(imap, args)
+      const result = await createDraft(imap, args, canSend)
       if (key !== undefined && !result.isError) {
         answered.set(key, { at: now, result })
       }

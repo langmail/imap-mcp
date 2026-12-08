@@ -179,3 +179,49 @@ describe.each(["2025-11-25", "2025-06-18"])("protocol revision %s", (rev) => {
     )
   })
 })
+
+describe("send_draft", () => {
+  const smtp = {
+    verify: async () => true,
+    sendMail: async () => ({ rejected: [] }),
+  }
+
+  async function listed(level: AccessLevel, withSmtp: boolean) {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    const handle = serveStdio(
+      () => createServer(level, imap, withSmtp ? smtp : undefined),
+      { transport: serverSide },
+    )
+    close = () => handle.close()
+    const client = new Client({ name: "client", version: "0" })
+    await client.connect(clientSide)
+    const { tools } = await client.listTools()
+    return { client, names: tools.map((t) => t.name).sort() }
+  }
+
+  it("is offered with an SMTP server at the everything level", async () => {
+    const { client, names } = await listed("everything", true)
+    expect(names).toEqual([...ALL_TOOLS, "send_draft"].sort())
+    expect(client.getInstructions()).toContain("send_draft")
+  })
+
+  it("is not offered without an SMTP server", async () => {
+    const { client, names } = await listed("everything", false)
+    expect(names).toEqual(ALL_TOOLS)
+    expect(client.getInstructions()).not.toContain("send_draft")
+  })
+
+  it("is hidden and refused under no-send", async () => {
+    const { client, names } = await listed("no-send", true)
+    expect(names).not.toContain("send_draft")
+    expect(names).toContain("create_draft")
+    const result = await client.callTool({
+      name: "send_draft",
+      arguments: { draftId: "d1" },
+    })
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result.content)).toContain(
+      "send_draft is not available",
+    )
+  })
+})

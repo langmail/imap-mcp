@@ -1,7 +1,7 @@
 {
   "name": "imap-mcp",
   "mcpName": "io.github.langmail/imap-mcp",
-  "description": "IMAP MCP server: your AI agent searches, reads, files and drafts email in any IMAP mailbox.",
+  "description": "IMAP MCP server: your AI agent searches, reads, files, drafts and sends email in any IMAP mailbox.",
   "keywords": [
     "imap",
     "email",

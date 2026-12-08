@@ -51,6 +51,9 @@ vi.mock("./tools/trash-emails.js", () => ({
 vi.mock("./tools/unsubscribe-from-list.js", () => ({
   registerUnsubscribeFromList: vi.fn(),
 }))
+vi.mock("./tools/send-draft.js", () => ({
+  registerSendDraft: vi.fn(),
+}))
 vi.mock("./access.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./access.js")>()),
   restrictToAccess: vi.fn(),
@@ -71,6 +74,7 @@ import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerMoveEmails } from "./tools/move-emails.js"
 import { registerTrashEmails } from "./tools/trash-emails.js"
 import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
+import { registerSendDraft } from "./tools/send-draft.js"
 import { buildInstructions } from "./instructions.js"
 import { pqcWarning } from "./pqc.js"
 
@@ -88,6 +92,7 @@ describe("main", () => {
     process.env.IMAP_PORT = "993"
     process.env.IMAP_USE_SSL = "true"
     delete process.env.IMAP_TLS_REJECT_UNAUTHORIZED
+    delete process.env.SMTP_HOST
   })
 
   afterEach(() => {
@@ -146,6 +151,32 @@ describe("main", () => {
       tls: { rejectUnauthorized: true },
       doSTARTTLS: false,
       logger: false,
+    })
+  })
+
+  it("offers send_draft only with SMTP_HOST set", async () => {
+    const { main } = await import("./index.js")
+    main()
+    await buildServer()
+    expect(registerSendDraft).not.toHaveBeenCalled()
+    expect(registerCreateDraft).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      false,
+    )
+
+    vi.clearAllMocks()
+    process.env.SMTP_HOST = "smtp.example.com"
+    main()
+    await buildServer()
+    expect(registerSendDraft).toHaveBeenCalledOnce()
+    expect(registerCreateDraft).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      true,
+    )
+    expect(McpServer).toHaveBeenCalledWith(expect.anything(), {
+      instructions: buildInstructions("everything", true),
     })
   })
 
