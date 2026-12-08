@@ -20,6 +20,7 @@ import {
   formatMailbox,
   mailboxesOf,
   openDraftsFolder,
+  resolveDraft,
   type Mailbox,
 } from "./drafts.js"
 import {
@@ -63,7 +64,9 @@ export const sendDraftShape = {
   draftId: z
     .string()
     .min(1)
-    .describe("The draft to send: the draftId create_draft returned."),
+    .describe(
+      "The draft to send: the draftId create_draft or list_drafts returned.",
+    ),
   idempotencyKey: z
     .string()
     .min(1)
@@ -77,8 +80,9 @@ export const sendDraftShape = {
 type SendDraftArgs = z.infer<z.ZodObject<typeof sendDraftShape>>
 
 export const SEND_DRAFT_DESCRIPTION =
-  "Send a draft that create_draft staged in the user's Drafts folder: this delivers it to its recipients and cannot be undone. " +
-  "Use it only once the user has reviewed this draft and asked for it to be sent; to write or change a message without sending it, use create_draft, which returns the draftId this tool takes. " +
+  "Send a draft from the user's Drafts folder: this delivers it to its recipients and cannot be undone. " +
+  "Use it only once the user has reviewed this draft and asked for it to be sent; to write a message without sending it, use create_draft. " +
+  "It takes the draftId create_draft returned, or one from list_drafts for any draft in the Drafts folder, the user's own included; read a draft the agent did not write back with get_draft before sending it. " +
   "On IMAP, sending is two steps: the SMTP server delivers the message, then this server leaves one copy in Sent and removes the draft from Drafts. If the second step fails, the result says the message went out anyway and must not be sent again. " +
   "A second send of the same draft is refused, and a repeat with the same idempotencyKey returns the first answer. Recipients on Bcc get the message without seeing each other. " +
   "Returns the sender, recipients, subject and a preview of the body."
@@ -117,18 +121,19 @@ async function reserve(
   client: ImapFlow,
   draftId: string,
 ): Promise<Reserved | ToolResult> {
-  const draftsPath = (await openDraftsFolder(client))?.path
-  if (!draftsPath) {
+  const folder = await openDraftsFolder(client)
+  if (!folder) {
     return errorResult(
       `This account has no Drafts folder, so the draft cannot be sent. ${NOTHING_SENT}`,
     )
   }
+  const draftsPath = folder.path
   const keyword = draftIdKeyword(draftId)
-  const [uid] = (await client.search({ keyword }, { uid: true })) || []
+  const uid = await resolveDraft(client, folder, draftId)
   if (uid === undefined) {
     if (await inSent(client, keyword)) return alreadySent(draftId)
     return errorResult(
-      `Draft not found: ${draftId}. ${NOTHING_SENT} Pass the draftId create_draft returned, or stage the message again with create_draft.`,
+      `Draft not found: ${draftId}. ${NOTHING_SENT} Find it with list_drafts.`,
     )
   }
   const msg = await client.fetchOne(
@@ -138,7 +143,7 @@ async function reserve(
   )
   if (!msg || !msg.source) {
     return errorResult(
-      `Draft not found: ${draftId}. ${NOTHING_SENT} Stage the message again with create_draft.`,
+      `Draft not found: ${draftId}. ${NOTHING_SENT} Find it with list_drafts.`,
     )
   }
   const flags = msg.flags ?? new Set<string>()
@@ -147,7 +152,9 @@ async function reserve(
       `An earlier send of ${draftId} failed without saying whether the message went out, or is still running elsewhere, so it was NOT sent again. ${CHECK_SENT}; if it never went out, the user can send the draft from their mail app.`,
     )
   }
-  if (!flags.has("\\Draft")) return alreadySent(draftId)
+  // create_draft marks its drafts \Draft and a send clears it; a mail app
+  // may not mark its own drafts at all.
+  if (flags.has(keyword) && !flags.has("\\Draft")) return alreadySent(draftId)
 
   const parsed = await simpleParser(msg.source)
   const [from] = mailboxesOf(parsed.from)
@@ -227,43 +234,62 @@ const refusedText = (draftId: string, err: unknown, cleared: boolean) =>
 
 /** Phase 3: one copy in Sent, none in Drafts. Returns the note for the result. */
 async function file(
-  client: ImapFlow,
+  imap: Imap,
   r: Reserved,
   draftId: string,
   delays: number[],
 ): Promise<string> {
   const keyword = draftIdKeyword(draftId)
   const uid = String(r.uid)
-  const sent = findPlace(await selectableFolders(client), "Sent")
+  const sent = await imap(async (client) =>
+    findPlace(await selectableFolders(client), "Sent"),
+  )
   if (!sent) {
-    await client.mailboxOpen(r.draftsPath)
-    await client.messageFlagsRemove(uid, ["\\Draft", SENDING_KEYWORD], {
-      uid: true,
+    return imap(async (client) => {
+      await client.mailboxOpen(r.draftsPath)
+      await client.messageFlagsRemove(uid, ["\\Draft", SENDING_KEYWORD], {
+        uid: true,
+      })
+      return "This account has no Sent folder, so the message stays in Drafts, no longer marked as a draft."
     })
-    return "This account has no Sent folder, so the message stays in Drafts, no longer marked as a draft."
   }
 
   // A server that files sent mail itself (Gmail) has its copy in Sent by now,
-  // or within a few seconds.
+  // or within a few seconds. The waits run outside the shared connection,
+  // so other tool calls go ahead meanwhile.
   let filed: number | undefined
   for (const delay of delays) {
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
-    await client.mailboxOpen(sent.path, { readOnly: true })
-    await client.noop()
-    const uids = await client.search(
-      { header: { "message-id": r.messageId } },
-      { uid: true },
-    )
-    if (uids && uids.length) {
-      filed = uids[0]
-      break
-    }
+    filed = await imap(async (client) => {
+      await client.mailboxOpen(sent.path, { readOnly: true })
+      await client.noop()
+      const uids = await client.search(
+        { header: { "message-id": r.messageId } },
+        { uid: true },
+      )
+      return uids && uids.length ? uids[0] : undefined
+    })
+    if (filed !== undefined) break
   }
+  return imap((client) => moveOrDrop(client, r, sent.path, keyword, filed))
+}
 
+/**
+ * Keeps the server's own copy `filed` and drops the draft, or else puts
+ * the draft (or the rewritten bytes) into Sent.
+ */
+async function moveOrDrop(
+  client: ImapFlow,
+  r: Reserved,
+  sentPath: string,
+  keyword: string,
+  filed: number | undefined,
+): Promise<string> {
+  const uid = String(r.uid)
   if (filed !== undefined) {
     // Tag the server's copy, so a repeat call finds the draft already sent.
     try {
-      await client.mailboxOpen(sent.path)
+      await client.mailboxOpen(sentPath)
       await client.messageFlagsAdd(String(filed), [keyword], { uid: true })
     } catch {
       // A server that keeps no keywords: the in-process record still holds.
@@ -275,14 +301,14 @@ async function file(
 
   await client.mailboxOpen(r.draftsPath)
   if (r.rewritten) {
-    await client.append(sent.path, r.raw, ["\\Seen", keyword])
+    await client.append(sentPath, r.raw, ["\\Seen", keyword])
     await client.messageDelete(uid, { uid: true })
   } else {
     await client.messageFlagsRemove(uid, ["\\Draft", SENDING_KEYWORD], {
       uid: true,
     })
-    const moved = await client.messageMove(uid, sent.path, { uid: true })
-    if (!moved) throw new Error(`the server refused to move it to ${sent.path}`)
+    const moved = await client.messageMove(uid, sentPath, { uid: true })
+    if (!moved) throw new Error(`the server refused to move it to ${sentPath}`)
   }
   return "The message is in Sent."
 }
@@ -386,9 +412,7 @@ export async function sendDraft(
 
     state.sent.add(draftId)
     try {
-      const note = await imap((client) =>
-        file(client, reserved, draftId, delays),
-      )
+      const note = await file(imap, reserved, draftId, delays)
       return textResult(summary(reserved, [note], rejected))
     } catch (err) {
       return errorResult(

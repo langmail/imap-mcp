@@ -492,13 +492,13 @@ Reads one draft back as it will be sent: the sender, every recipient including B
 
 Reaches other people. Access level: `everything`, and only offered when `SMTP_HOST` is set ([Sending mail](#sending-mail)).
 
-Sends a draft that `create_draft` staged. This delivers it to its recipients and cannot be undone. The message goes to the SMTP server as it was staged, without its `Bcc` header, to every To, Cc and Bcc address. Then imap-mcp keeps exactly one copy in the Sent folder (the `\Sent` special-use attribute) and removes the draft from Drafts: when the server files sent mail itself, as Gmail does, imap-mcp keeps that copy; otherwise it moves the draft to Sent.
+Sends a draft from your Drafts folder: one `create_draft` staged, or any draft `list_drafts` lists, your own included. This delivers it to its recipients and cannot be undone. The message goes to the SMTP server as it was staged, without its `Bcc` header, to every To, Cc and Bcc address. Then imap-mcp keeps exactly one copy in the Sent folder (the `\Sent` special-use attribute) and removes the draft from Drafts: when the server files sent mail itself, as Gmail does, imap-mcp keeps that copy; otherwise it moves the draft to Sent.
 
 A second send of the same draft is refused: while the first one runs, after it went out, and after a send whose outcome is unknown, such as a timeout. The draft carries the keyword `$sending` while it is being sent, and keeps it when the outcome is unknown, so a restart does not send it again. When the SMTP server refuses the message, the result quotes its reply and the draft stays a draft.
 
 **Parameters:**
 
-- `draftId` (string, required): the `draftId` `create_draft` returned
+- `draftId` (string, required): the `draftId` `create_draft` or `list_drafts` returned
 - `idempotencyKey` (string, optional): up to 200 characters; a repeat with the same key within 15 minutes, while the server runs, returns the first answer and sends nothing again
 
 **Example:**

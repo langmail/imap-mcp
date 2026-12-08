@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest"
 import type { McpServer } from "@modelcontextprotocol/server"
 
 import { fakeClient, type FakeFolder } from "./fake-imap.js"
-import { OUTWARD_DESTRUCTIVE } from "./imap.js"
+import { OUTWARD_DESTRUCTIVE, encodeMessageId } from "./imap.js"
 import {
   SENDING_KEYWORD,
   registerSendDraft,
@@ -366,10 +366,30 @@ describe("send_draft", () => {
     expect(t.drafts.messages[0].flags).not.toContain(SENDING_KEYWORD)
   })
 
+  test("sends a draft the user wrote, by the id list_drafts gives it", async () => {
+    // A mail app's draft: no $draftid keyword, and not marked \Draft.
+    const t = setup({ drafts: [draft({ flags: ["\\Seen"] })] })
+    const id = encodeMessageId({
+      kind: "uid",
+      path: "Drafts",
+      uidValidity: "1",
+      uid: 7,
+    })
+    const result = await t.send({ draftId: id })
+    expect(result.isError).toBeUndefined()
+    expect(t.sendMail).toHaveBeenCalledOnce()
+    expect(t.drafts.messages).toHaveLength(0)
+    expect(t.sent.messages).toHaveLength(1)
+    const again = await t.send({ draftId: id })
+    expect(text(again)).toContain("already been sent")
+  })
+
   test("refuses an unknown draft id", async () => {
     const t = setup()
     const result = await t.send({ draftId: "nope" })
-    expect(text(result)).toMatch(/^Draft not found: nope\. Nothing was sent\./)
+    expect(text(result)).toBe(
+      "Draft not found: nope. Nothing was sent. Find it with list_drafts.",
+    )
   })
 })
 
