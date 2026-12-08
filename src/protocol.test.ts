@@ -180,7 +180,9 @@ describe.each(["2025-11-25", "2025-06-18"])("protocol revision %s", (rev) => {
   })
 })
 
-describe("send_draft", () => {
+const SENDING = ["forward_message", "reply_to_message", "send_draft"]
+
+describe("send_draft, reply_to_message and forward_message", () => {
   const smtp = {
     verify: async () => true,
     sendMail: async () => ({ rejected: [] }),
@@ -199,29 +201,32 @@ describe("send_draft", () => {
     return { client, names: tools.map((t) => t.name).sort() }
   }
 
-  it("is offered with an SMTP server at the everything level", async () => {
+  it("are offered with an SMTP server at the everything level", async () => {
     const { client, names } = await listed("everything", true)
-    expect(names).toEqual([...ALL_TOOLS, "send_draft"].sort())
-    expect(client.getInstructions()).toContain("send_draft")
+    expect(names).toEqual([...ALL_TOOLS, ...SENDING].sort())
+    for (const tool of SENDING) {
+      expect(client.getInstructions()).toContain(tool)
+    }
   })
 
-  it("is not offered without an SMTP server", async () => {
+  it("are not offered without an SMTP server", async () => {
     const { client, names } = await listed("everything", false)
     expect(names).toEqual(ALL_TOOLS)
-    expect(client.getInstructions()).not.toContain("send_draft")
+    for (const tool of SENDING) {
+      expect(client.getInstructions()).not.toContain(tool)
+    }
   })
 
-  it("is hidden and refused under no-send", async () => {
+  it.each([
+    ["send_draft", { draftId: "d1" }],
+    ["reply_to_message", { messageId: "e.1", text: "Yes." }],
+    ["forward_message", { messageId: "e.1", to: ["omar@example.org"] }],
+  ])("hide and refuse %s under no-send", async (tool, args) => {
     const { client, names } = await listed("no-send", true)
-    expect(names).not.toContain("send_draft")
+    expect(names).not.toContain(tool)
     expect(names).toContain("create_draft")
-    const result = await client.callTool({
-      name: "send_draft",
-      arguments: { draftId: "d1" },
-    })
+    const result = await client.callTool({ name: tool, arguments: args })
     expect(result.isError).toBe(true)
-    expect(JSON.stringify(result.content)).toContain(
-      "send_draft is not available",
-    )
+    expect(JSON.stringify(result.content)).toContain(`${tool} is not available`)
   })
 })

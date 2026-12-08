@@ -28,6 +28,7 @@ import {
   errorResult,
   examine,
   findPlace,
+  messageId,
   selectableFolders,
   textResult,
   type Imap,
@@ -43,10 +44,12 @@ const IDEMPOTENCY_TTL_MS = 15 * 60 * 1000
  * Waits before each search of Sent for a copy the server filed itself
  * (Gmail does): about three seconds in all.
  */
-const SENT_SEARCH_DELAYS_MS = [0, 500, 1000, 1500]
+export const SENT_SEARCH_DELAYS_MS = [0, 500, 1000, 1500]
 
 const NOTHING_SENT = "Nothing was sent."
-const CHECK_SENT =
+export const CHECK_SMTP =
+  "Ask the user to check the SMTP settings (SMTP_HOST, SMTP_PORT, SMTP_USE_SSL, SMTP_USERNAME, SMTP_PASSWORD)"
+export const CHECK_SENT =
   'Check whether it arrived with search_emails (mailbox: "Sent") or ask the user'
 
 /** The SMTP transport, as much of nodemailer's as send_draft uses. */
@@ -84,7 +87,7 @@ export const SEND_DRAFT_DESCRIPTION =
   "Returns the sender, recipients, subject and a preview of the body."
 
 /** What phase 1 hands on. */
-interface Reserved {
+export interface Reserved {
   draftsPath: string
   uid: number
   /** The bytes as they go out and into Sent, Bcc header included. */
@@ -225,13 +228,59 @@ const refusedText = (draftId: string, err: unknown, cleared: boolean) =>
     ? `The SMTP server refused to send ${draftId} (${errorMessage(err)}). Nothing was sent; it is still a draft. Ask the user to check the SMTP settings or the recipients, then call send_draft again.`
     : `The SMTP server refused to send ${draftId} (${errorMessage(err)}). Nothing was sent, but the draft could not be unlocked, so send_draft will not send it: the user can send it from their mail app.`
 
-/** Phase 3: one copy in Sent, none in Drafts. Returns the note for the result. */
+/** Phase 3's outcome: the note for the result, and where the message now is. */
+interface Filed {
+  note: string
+  /** The id of the copy in Sent, or in Drafts without a Sent folder. */
+  id?: string
+  /** Whether that copy is in Sent. */
+  inSent: boolean
+}
+
+/**
+ * The message id of the copy in `path` with this Message-ID (or UID), or
+ * undefined when it cannot be found: the id is a convenience, never a
+ * reason to report a sent message as failed.
+ */
+async function copyId(
+  client: ImapFlow,
+  path: string,
+  headerId: string,
+  uid?: number,
+): Promise<string | undefined> {
+  try {
+    const opened = await client.mailboxOpen(path, { readOnly: true })
+    const [found] =
+      uid !== undefined
+        ? [uid]
+        : (await client.search(
+            { header: { "message-id": headerId } },
+            { uid: true },
+          )) || []
+    if (found === undefined) return undefined
+    const msg = await client.fetchOne(
+      String(found),
+      { uid: true, emailId: true },
+      { uid: true },
+    )
+    if (!msg) return undefined
+    return messageId(
+      { uid: msg.uid, emailId: msg.emailId },
+      path,
+      opened.uidValidity,
+    )
+  } catch {
+    return undefined
+  }
+}
+
+/** Phase 3: one copy in Sent, none in Drafts. */
 async function file(
   client: ImapFlow,
   r: Reserved,
   draftId: string,
   delays: number[],
-): Promise<string> {
+): Promise<Filed> {
   const keyword = draftIdKeyword(draftId)
   const uid = String(r.uid)
   const sent = findPlace(await selectableFolders(client), "Sent")
@@ -240,7 +289,11 @@ async function file(
     await client.messageFlagsRemove(uid, ["\\Draft", SENDING_KEYWORD], {
       uid: true,
     })
-    return "This account has no Sent folder, so the message stays in Drafts, no longer marked as a draft."
+    return {
+      note: "This account has no Sent folder, so the message stays in Drafts, no longer marked as a draft.",
+      id: await copyId(client, r.draftsPath, r.messageId, r.uid),
+      inSent: false,
+    }
   }
 
   // A server that files sent mail itself (Gmail) has its copy in Sent by now,
@@ -270,21 +323,25 @@ async function file(
     }
     await client.mailboxOpen(r.draftsPath)
     await client.messageDelete(uid, { uid: true })
-    return "The message is in Sent."
-  }
-
-  await client.mailboxOpen(r.draftsPath)
-  if (r.rewritten) {
-    await client.append(sent.path, r.raw, ["\\Seen", keyword])
-    await client.messageDelete(uid, { uid: true })
   } else {
-    await client.messageFlagsRemove(uid, ["\\Draft", SENDING_KEYWORD], {
-      uid: true,
-    })
-    const moved = await client.messageMove(uid, sent.path, { uid: true })
-    if (!moved) throw new Error(`the server refused to move it to ${sent.path}`)
+    await client.mailboxOpen(r.draftsPath)
+    if (r.rewritten) {
+      await client.append(sent.path, r.raw, ["\\Seen", keyword])
+      await client.messageDelete(uid, { uid: true })
+    } else {
+      await client.messageFlagsRemove(uid, ["\\Draft", SENDING_KEYWORD], {
+        uid: true,
+      })
+      const moved = await client.messageMove(uid, sent.path, { uid: true })
+      if (!moved)
+        throw new Error(`the server refused to move it to ${sent.path}`)
+    }
   }
-  return "The message is in Sent."
+  return {
+    note: "The message is in Sent.",
+    id: await copyId(client, sent.path, r.messageId, filed),
+    inSent: true,
+  }
 }
 
 function summary(r: Reserved, notes: string[], rejected: string[]): string {
@@ -326,35 +383,91 @@ function summary(r: Reserved, notes: string[], rejected: string[]): string {
 const isResult = (x: unknown): x is ToolResult =>
   typeof x === "object" && x !== null && "content" in x
 
-/** Sends one draft. State that outlives a call lives in `state`. */
-export async function sendDraft(
+/** How a failed send is worded: send_draft's own, or a composing tool's. */
+export interface Wording {
+  /** The SMTP server refused; `cleared` when the draft can be sent again. */
+  refused: (draftId: string, err: unknown, cleared: boolean) => string
+  /** The answer was lost after the hand-over: it may have gone out. */
+  lost: (draftId: string, err: unknown) => string
+}
+
+const DRAFT_WORDING: Wording = {
+  refused: refusedText,
+  lost: (draftId, err) =>
+    `${draftId} was handed to the SMTP server, but the answer was lost (${errorMessage(err)}), so it may already have gone out. Do NOT send it again: ${CHECK_SENT}. send_draft will not send this draft again.`,
+}
+
+/** A send that went out: what was sent, and where it was filed. */
+export interface Delivered {
+  reserved: Reserved
+  rejected: string[]
+  /** Where the message is, or undefined when filing it failed. */
+  filed?: Filed
+  /** Why filing failed, when it did. */
+  filingError?: unknown
+}
+
+/** A send that did not go out, or may have. */
+export interface Failed {
+  failed: ToolResult
+  /** The message may have gone out: it must not be sent again. */
+  maybeSent: boolean
+}
+
+export interface DeliverOptions {
+  delays?: number[]
+  wording?: Wording
+  /** The SMTP server was checked just before: skip the check. */
+  verified?: boolean
+}
+
+export type SendState = { inFlight: Set<string>; sent: Set<string> }
+
+/**
+ * Sends one staged draft and files it. State that outlives a call lives in
+ * `state`.
+ */
+export async function deliver(
   imap: Imap,
   smtp: Smtp,
-  args: SendDraftArgs,
-  state: { inFlight: Set<string>; sent: Set<string> },
-  delays: number[] = SENT_SEARCH_DELAYS_MS,
-): Promise<ToolResult> {
-  const { draftId } = args
-  if (state.sent.has(draftId)) return alreadySent(draftId)
+  draftId: string,
+  state: SendState,
+  {
+    delays = SENT_SEARCH_DELAYS_MS,
+    wording = DRAFT_WORDING,
+    verified = false,
+  }: DeliverOptions = {},
+): Promise<Delivered | Failed> {
+  const fail = (failed: ToolResult, maybeSent = false): Failed => ({
+    failed,
+    maybeSent,
+  })
+  if (state.sent.has(draftId)) return fail(alreadySent(draftId))
   if (state.inFlight.has(draftId)) {
-    return errorResult(
-      `A send of ${draftId} is already in progress. Nothing was sent by this call. Wait for its answer; it says whether the message went out.`,
+    return fail(
+      errorResult(
+        `A send of ${draftId} is already in progress. Nothing was sent by this call. Wait for its answer; it says whether the message went out.`,
+      ),
     )
   }
   state.inFlight.add(draftId)
   try {
     // Connection and login problems, such as a wrong port or password, are
     // found here, before the draft is marked, so they never lock it.
-    try {
-      await smtp.verify()
-    } catch (err) {
-      return errorResult(
-        `Cannot reach the SMTP server to send ${draftId} (${errorMessage(err)}). Nothing was sent; it is still a draft. Ask the user to check the SMTP settings (SMTP_HOST, SMTP_PORT, SMTP_USE_SSL, SMTP_USERNAME, SMTP_PASSWORD), then call send_draft again.`,
-      )
+    if (!verified) {
+      try {
+        await smtp.verify()
+      } catch (err) {
+        return fail(
+          errorResult(
+            `Cannot reach the SMTP server to send ${draftId} (${errorMessage(err)}). Nothing was sent; it is still a draft. ${CHECK_SMTP}, then call send_draft again.`,
+          ),
+        )
+      }
     }
 
     const reserved = await imap((client) => reserve(client, draftId))
-    if (isResult(reserved)) return reserved
+    if (isResult(reserved)) return fail(reserved)
 
     let rejected: string[] = []
     try {
@@ -377,33 +490,46 @@ export async function sendDraft(
             { uid: true },
           )
         }).catch(() => false)
-        return errorResult(refusedText(draftId, err, cleared))
+        return fail(errorResult(wording.refused(draftId, err, cleared)))
       }
-      return errorResult(
-        `${draftId} was handed to the SMTP server, but the answer was lost (${errorMessage(err)}), so it may already have gone out. Do NOT send it again: ${CHECK_SENT}. send_draft will not send this draft again.`,
-      )
+      return fail(errorResult(wording.lost(draftId, err)), true)
     }
 
     state.sent.add(draftId)
     try {
-      const note = await imap((client) =>
+      const filed = await imap((client) =>
         file(client, reserved, draftId, delays),
       )
-      return textResult(summary(reserved, [note], rejected))
-    } catch (err) {
-      return errorResult(
-        summary(
-          reserved,
-          [
-            `The message went out, but filing it failed (${errorMessage(err)}): it may still look like an unsent draft in Drafts. Do NOT send it again.`,
-          ],
-          rejected,
-        ),
-      )
+      return { reserved, rejected, filed }
+    } catch (filingError) {
+      return { reserved, rejected, filingError }
     }
   } finally {
     state.inFlight.delete(draftId)
   }
+}
+
+/** The line a result carries when the message went out but filing failed. */
+export const filingFailedNote = (err: unknown) =>
+  `The message went out, but filing it failed (${errorMessage(err)}): it may still look like an unsent draft in Drafts. Do NOT send it again.`
+
+/** Sends one draft. State that outlives a call lives in `state`. */
+export async function sendDraft(
+  imap: Imap,
+  smtp: Smtp,
+  args: SendDraftArgs,
+  state: SendState,
+  delays: number[] = SENT_SEARCH_DELAYS_MS,
+): Promise<ToolResult> {
+  const outcome = await deliver(imap, smtp, args.draftId, state, { delays })
+  if ("failed" in outcome) return outcome.failed
+  const { reserved, rejected, filed, filingError } = outcome
+  if (!filed) {
+    return errorResult(
+      summary(reserved, [filingFailedNote(filingError)], rejected),
+    )
+  }
+  return textResult(summary(reserved, [filed.note], rejected))
 }
 
 /** Registers send_draft, delivering through `smtp`. */

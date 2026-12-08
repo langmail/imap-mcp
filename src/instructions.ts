@@ -28,6 +28,7 @@ const WRITING_AND_SENDING = [
   "Writing mail:",
   "- create_draft stages a new message, a reply (inReplyTo) or a forward (forwardOf) in the Drafts folder for the user to review.",
   "- send_draft sends a staged draft by its draftId, once the user has approved it.",
+  "- reply_to_message and forward_message compose and send a reply or forward in one call, when the user has already asked for exactly that to be sent.",
   "",
 ]
 
@@ -37,7 +38,7 @@ const MARK_READ =
 // langmail-mcp's confirm-first lines, for the tools here that reach someone
 // outside the mailbox.
 const CONFIRM_SEND =
-  "Confirm first: sending (send_draft) delivers mail to other people and cannot be undone. Show the user the draft (recipients, subject and body) and send it only once they have said to send exactly that."
+  "Confirm first: sending (send_draft, reply_to_message, forward_message) delivers mail to other people and cannot be undone. Show the user the draft, or the reply or forward you would send (recipients, subject and body), and send only once they have said to send exactly that."
 
 const CONFIRM =
   "Confirm first: unsubscribing the user from a mailing list (unsubscribe_from_list) cannot be undone. Confirm with the user which sender it is first, unless they have already asked for exactly that. When the user only wants a sender's mail out of sight without unsubscribing, find it with search_emails (from) and file it with archive_emails instead, and tell them new mail still arrives unless a rule in their mail client filters it."

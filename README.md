@@ -11,7 +11,7 @@
 
 <p align="center">
   <b>IMAP MCP server: your AI agent searches, reads, files, drafts and sends email in any IMAP mailbox.</b><br>
-  Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, files them with <code>archive_emails</code>, <code>move_emails</code> and <code>trash_emails</code>, marks them with <code>mark_emails</code>, saves drafts for you to review with <code>create_draft</code>, lists and reads them back with <code>list_drafts</code> and <code>get_draft</code>, and sends them with <code>send_draft</code> once you approve, when an SMTP server is set. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
+  Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, files them with <code>archive_emails</code>, <code>move_emails</code> and <code>trash_emails</code>, marks them with <code>mark_emails</code>, saves drafts for you to review with <code>create_draft</code>, lists and reads them back with <code>list_drafts</code> and <code>get_draft</code>, and sends them with <code>send_draft</code> once you approve, or replies and forwards in one step with <code>reply_to_message</code> and <code>forward_message</code>, when an SMTP server is set. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
 </p>
 
 <p align="center">
@@ -157,26 +157,26 @@ For several mailboxes, add the server once per mailbox under different names, su
 
 imap-mcp reads its settings from the environment, or from a `.env` file in the directory it starts in.
 
-| Variable                       | Required | Default         | Meaning                                                                                                                                                                                         |
-| ------------------------------ | -------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IMAP_HOST`                    | Yes      |                 | Hostname of the IMAP server, such as `imap.example.com`                                                                                                                                         |
-| `IMAP_PORT`                    | No       | `993`           | Port of the IMAP server                                                                                                                                                                         |
-| `IMAP_USERNAME`                | Yes      |                 | Username to log in with, usually your email address. Also the From address of drafts that set none.                                                                                             |
-| `IMAP_PASSWORD`                | Yes      |                 | Password to log in with: an app password where your provider offers one ([Security](#credentials))                                                                                              |
-| `IMAP_USE_SSL`                 | No       | `false`         | `true` connects over TLS, as port 993 expects. Any other value connects without encryption: imap-mcp never upgrades a connection with STARTTLS, so your password and mail travel in clear text. |
-| `IMAP_TLS_REJECT_UNAUTHORIZED` | No       | `true`          | `false` accepts a server certificate that is self-signed or not valid for `IMAP_HOST` ([TLS certificates](#tls-certificates))                                                                   |
-| `MCP_ACCESS`                   | No       | `everything`    | What the agent may do: `read-only`, `no-send` or `everything` ([Access levels](#access-levels)). The `--access` argument wins over it.                                                          |
-| `SMTP_HOST`                    | No       |                 | Hostname of the SMTP server, such as `smtp.example.com`. Set, it turns on `send_draft` ([Sending mail](#sending-mail)); unset, imap-mcp sends no mail.                                          |
-| `SMTP_PORT`                    | No       | `465`           | Port of the SMTP server                                                                                                                                                                         |
-| `SMTP_USE_SSL`                 | No       | `true`          | `true` connects over TLS, as port 465 expects. `false` upgrades the connection with STARTTLS, as port 587 expects, and refuses a server that does not offer it.                                 |
-| `SMTP_USERNAME`                | No       | `IMAP_USERNAME` | Username to log in to the SMTP server with                                                                                                                                                      |
-| `SMTP_PASSWORD`                | No       | `IMAP_PASSWORD` | Password to log in to the SMTP server with                                                                                                                                                      |
+| Variable                       | Required | Default         | Meaning                                                                                                                                                                                          |
+| ------------------------------ | -------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `IMAP_HOST`                    | Yes      |                 | Hostname of the IMAP server, such as `imap.example.com`                                                                                                                                          |
+| `IMAP_PORT`                    | No       | `993`           | Port of the IMAP server                                                                                                                                                                          |
+| `IMAP_USERNAME`                | Yes      |                 | Username to log in with, usually your email address. Also the From address of drafts that set none.                                                                                              |
+| `IMAP_PASSWORD`                | Yes      |                 | Password to log in with: an app password where your provider offers one ([Security](#credentials))                                                                                               |
+| `IMAP_USE_SSL`                 | No       | `false`         | `true` connects over TLS, as port 993 expects. Any other value connects without encryption: imap-mcp never upgrades a connection with STARTTLS, so your password and mail travel in clear text.  |
+| `IMAP_TLS_REJECT_UNAUTHORIZED` | No       | `true`          | `false` accepts a server certificate that is self-signed or not valid for `IMAP_HOST` ([TLS certificates](#tls-certificates))                                                                    |
+| `MCP_ACCESS`                   | No       | `everything`    | What the agent may do: `read-only`, `no-send` or `everything` ([Access levels](#access-levels)). The `--access` argument wins over it.                                                           |
+| `SMTP_HOST`                    | No       |                 | Hostname of the SMTP server, such as `smtp.example.com`. Set, it turns on `send_draft`, `reply_to_message` and `forward_message` ([Sending mail](#sending-mail)); unset, imap-mcp sends no mail. |
+| `SMTP_PORT`                    | No       | `465`           | Port of the SMTP server                                                                                                                                                                          |
+| `SMTP_USE_SSL`                 | No       | `true`          | `true` connects over TLS, as port 465 expects. `false` upgrades the connection with STARTTLS, as port 587 expects, and refuses a server that does not offer it.                                  |
+| `SMTP_USERNAME`                | No       | `IMAP_USERNAME` | Username to log in to the SMTP server with                                                                                                                                                       |
+| `SMTP_PASSWORD`                | No       | `IMAP_PASSWORD` | Password to log in to the SMTP server with                                                                                                                                                       |
 
 Note the default of `IMAP_USE_SSL`: almost every provider needs `"IMAP_USE_SSL": "true"`, which the presets below set.
 
 ### Sending mail
 
-`send_draft` exists only when `SMTP_HOST` is set and the access level is `everything`. Most providers take the IMAP username and password for SMTP too, so `SMTP_HOST` is often the only setting to add, such as `smtp.gmail.com` or `smtp.fastmail.com`. imap-mcp always checks the SMTP server's certificate.
+`send_draft`, `reply_to_message` and `forward_message` exist only when `SMTP_HOST` is set and the access level is `everything`. Most providers take the IMAP username and password for SMTP too, so `SMTP_HOST` is often the only setting to add, such as `smtp.gmail.com` or `smtp.fastmail.com`. imap-mcp always checks the SMTP server's certificate.
 
 ### Presets
 
@@ -199,20 +199,20 @@ Nextcloud runs no IMAP server of its own: its Mail app connects to a mailbox som
 
 imap-mcp runs on your computer, started by your MCP client, and logs in to one mailbox with the settings above. What the agent can do there:
 
-- **It sends mail only when you set it up and only from a draft.** `create_draft` saves a draft in your Drafts folder for you to review. Without `SMTP_HOST`, nothing is ever sent: you send drafts yourself. With it, `send_draft` sends a draft the agent names, which cannot be undone; keep your client asking before it runs that tool, or leave it out with the `no-send` access level.
+- **It sends mail only when you set it up.** `create_draft` saves a draft in your Drafts folder for you to review. Without `SMTP_HOST`, nothing is ever sent: you send drafts yourself. With it, `send_draft` sends a draft the agent names, and `reply_to_message` and `forward_message` compose and send a reply or forward in one call, without a draft for you to review first. Sending cannot be undone; keep your client asking before it runs these tools, or leave them out with the `no-send` access level.
 - **It never deletes mail for good.** `trash_emails` moves mail to Trash, where it stays recoverable until you empty Trash. There is no permanent delete and no tool that empties a folder.
 - **It changes the mailbox only through its tools**: marking read, starred or to-do, archiving, moving, trashing and saving drafts. Searching and reading never mark mail read.
-- **Two tools reach someone else.** `send_draft`, when `SMTP_HOST` is set, delivers a draft to its recipients. `unsubscribe_from_list` sends a newsletter's one-click unsubscribe request (RFC 8058) to the link in the message's `List-Unsubscribe` header. Leave both out with the `no-send` access level.
+- **These tools reach someone else.** `send_draft`, `reply_to_message` and `forward_message`, when `SMTP_HOST` is set, deliver mail to its recipients. `unsubscribe_from_list` sends a newsletter's one-click unsubscribe request (RFC 8058) to the link in the message's `List-Unsubscribe` header. Leave them all out with the `no-send` access level.
 
 ### Access levels
 
 `--access` or `MCP_ACCESS` sets what the agent may do through imap-mcp. The flag wins when both are set; changing the level needs a restart of the server.
 
-| Level                  | The agent may                                                   | Tools                                                                                                                                                                                                                     |
-| ---------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`                                                                                                                                                    |
-| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`                                                                    |
-| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `unsubscribe_from_list`, and `send_draft` when `SMTP_HOST` is set |
+| Level                  | The agent may                                                   | Tools                                                                                                                                                                                                                                                               |
+| ---------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`                                                                                                                                                                                              |
+| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`                                                                                                              |
+| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `unsubscribe_from_list`, and `send_draft`, `reply_to_message` and `forward_message` when `SMTP_HOST` is set |
 
 A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. An unknown value stops the server at start with exit code 2. The level is logged on stderr at start.
 
@@ -238,7 +238,7 @@ Anyone can send you mail, and a message can contain text written to steer an AI 
 
 ### No telemetry
 
-imap-mcp collects nothing and reports nothing to Langmail or anyone else. Its only connections are to `IMAP_HOST`, to `SMTP_HOST` when `send_draft` sends a draft, and, when `unsubscribe_from_list` runs, to the unsubscribe link of the message it was given, and to at most three HTTPS addresses that link redirects to.
+imap-mcp collects nothing and reports nothing to Langmail or anyone else. Its only connections are to `IMAP_HOST`, to `SMTP_HOST` when `send_draft`, `reply_to_message` or `forward_message` sends mail, and, when `unsubscribe_from_list` runs, to the unsubscribe link of the message it was given, and to at most three HTTPS addresses that link redirects to.
 
 ### Check the package
 
@@ -419,7 +419,7 @@ On servers without MOVE (RFC 6851), the three moving tools copy each message, ma
 
 Changes the mailbox. Access level: `no-send`.
 
-Composes a new message, a reply or a forward and saves it in your Drafts folder, marked as a read draft, for you to review and send from your mail app, or with `send_draft` when `SMTP_HOST` is set. Nothing is sent.
+Composes a new message, a reply or a forward and saves it in your Drafts folder, marked as a read draft, for you to review and send from your mail app, or with `send_draft` when `SMTP_HOST` is set. Nothing is sent. To reply or forward at once when you have asked for it, the agent uses `reply_to_message` or `forward_message`.
 
 **Parameters** (`text` or `html` is required, except for a forward; recipients are required, except for a reply):
 
@@ -511,6 +511,63 @@ A second send of the same draft is refused: while the first one runs, after it w
 ```
 
 The result starts with `Sent.` and lists the sender, recipients, subject, attachments and a preview of the body, and any recipient the SMTP server did not accept.
+
+### `reply_to_message`
+
+Reaches other people. Access level: `everything`, and only offered when `SMTP_HOST` is set ([Sending mail](#sending-mail)).
+
+Replies to a message and sends the reply at once. This delivers it and cannot be undone; to review a reply first, use `create_draft` with `inReplyTo`, then `send_draft`. The reply is what `create_draft` with `inReplyTo` stages: the recipients, the `Re:` subject, the `In-Reply-To` and `References` headers and the quoted original come from the message replied to. It goes out from `IMAP_USERNAME` and carries no files. imap-mcp saves it to Drafts, sends it as `send_draft` does, and keeps one copy in Sent. When the SMTP server refuses it, the draft stays in Drafts and the error names its `draftId`. After a send whose outcome is unknown, such as a timeout, the tool refuses to reply to the same message again while the server runs.
+
+**Parameters** (`text` or `html` is required):
+
+- `messageId` (string, required): the id of the message to reply to, from `search_emails` or `get_thread`
+- `text` (string, optional): plain-text body, up to 100,000 characters; the original is quoted below it
+- `html` (string, optional): HTML body, up to 100,000 characters
+- `quoteOriginal` (boolean, optional): quotes the original. On by default, unless `to`, `cc` or `bcc` name someone who was not on the original; the result then says the quote was left off.
+- `replyAll` (boolean, optional): also copies everyone the original was addressed to, except `IMAP_USERNAME`. Cannot be combined with `to`, `cc` or `bcc`.
+- `to`, `cc`, `bcc` (string arrays, optional): up to 50 addresses each. Passing any of them replaces every recipient taken from the original, so list the sender in `to` as well when they should get it.
+- `subject` (string, optional): up to 500 characters; defaults to `Re: <original subject>`
+- `idempotencyKey` (string, optional): up to 200 characters; a repeat with the same key within 15 minutes, while the server runs, returns the first answer and sends nothing again
+
+**Example:**
+
+```json
+{
+  "messageId": "e.1784212345678901234",
+  "replyAll": true,
+  "text": "Confirmed, the Q2 figures are final."
+}
+```
+
+The result starts with `Reply sent.` and a `messageId:` line, the id of the copy in Sent for `get_email`, then lists the sender, recipients, subject and a preview of the body.
+
+### `forward_message`
+
+Reaches other people. Access level: `everything`, and only offered when `SMTP_HOST` is set ([Sending mail](#sending-mail)).
+
+Forwards a message and sends the forward at once. This delivers it and cannot be undone; to review a forward first, use `create_draft` with `forwardOf`, then `send_draft`. The forward is what `create_draft` with `forwardOf` stages: the `Fwd:` subject, a "Forwarded message" block with the original's From, Date, Subject, To and Cc, its body and every file it carried, below an optional note. It goes out from `IMAP_USERNAME` and takes no files of its own. Delivery, the copy in Sent and failures work as for `reply_to_message`.
+
+**Parameters:**
+
+- `messageId` (string, required): the id of the message to forward, from `search_emails` or `get_thread`
+- `to` (string array, required): 1 to 50 addresses, bare or `Name <address>`; never taken from the original
+- `cc`, `bcc` (string arrays, optional): up to 50 addresses each
+- `text` (string, optional): a note above the forwarded message, up to 100,000 characters
+- `html` (string, optional): the note as HTML, up to 100,000 characters
+- `subject` (string, optional): up to 500 characters; defaults to `Fwd: <original subject>`
+- `idempotencyKey` (string, optional): up to 200 characters; a repeat with the same key within 15 minutes, while the server runs, returns the first answer and sends nothing again
+
+**Example:**
+
+```json
+{
+  "messageId": "e.1784212345678901234",
+  "to": ["accountant@example.com"],
+  "text": "For the tax return."
+}
+```
+
+The result starts with `Forward sent.` and a `messageId:` line, then lists the sender, recipients, subject, a preview of the body and the files it carried.
 
 ### `unsubscribe_from_list`
 
