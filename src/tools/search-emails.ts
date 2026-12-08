@@ -37,7 +37,7 @@ const QUERY_DESCRIPTION =
 // A UTC ISO-8601 timestamp whose seconds may be left out, as zod 3 accepted
 // it: zod 4.6 and later require seconds, and an agent writing
 // "2026-04-01T09:30Z" should not get a validation error for it.
-const UTC_TIMESTAMP = z
+export const UTC_TIMESTAMP = z
   .string()
   .regex(
     /^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/,
@@ -431,6 +431,7 @@ export const SEARCH_EMAILS_DESCRIPTION =
   "When more match than a page shows, the result prints a cursor; " +
   "when the request needs more than this page (every unread message, all invoices this year), repeat the same " +
   "search with that cursor for the next page, until no cursor comes back. " +
+  "To list the drafts waiting to be sent, each with the draftId get_draft takes, use list_drafts. " +
   "Searching never marks anything read. " +
   SAFETY_LINE
 

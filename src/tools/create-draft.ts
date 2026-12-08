@@ -4,7 +4,7 @@
 // point at), `from` takes any address, and nothing here sends the draft.
 
 import { randomUUID } from "node:crypto"
-import type { ImapFlow, ListResponse } from "imapflow"
+import type { ImapFlow } from "imapflow"
 // A default import: langmail is a CommonJS (napi) module, and Node does not
 // find its named exports from ESM.
 import langmail from "langmail"
@@ -27,16 +27,7 @@ import {
   type Imap,
   type ToolResult,
 } from "./imap.js"
-
-/**
- * The keyword that carries a draft's id, as langmail-mcp's draft tools set
- * it, so the draft keeps its id while it is edited and a keyword search of
- * the Drafts folder finds it.
- */
-export const draftIdKeyword = (draftId: string) => `$draftid:${draftId}`
-
-/** Folders tried in order when the server marks none as `\Drafts`. */
-const FALLBACK_DRAFTS_FOLDERS = ["INBOX.Drafts", "Drafts"]
+import { draftIdKeyword, openDraftsFolder } from "./drafts.js"
 
 const MAX_RECIPIENTS = 50
 const MAX_ATTACHMENTS = 10
@@ -570,8 +561,8 @@ export async function createDraft(
       }
     }
 
-    const draftsPath = await openDraftsFolder(client)
-    if (!draftsPath) {
+    const drafts = await openDraftsFolder(client)
+    if (!drafts) {
       return errorResult(
         "This account has no Drafts folder, so a draft cannot be staged.",
       )
@@ -599,7 +590,7 @@ export async function createDraft(
 
     const draftId = randomUUID()
     try {
-      await client.append(draftsPath, message, [
+      await client.append(drafts.path, message, [
         "\\Draft",
         "\\Seen",
         draftIdKeyword(draftId),
@@ -669,33 +660,4 @@ export function registerCreateDraft(imap: Imap, server: McpServer) {
       return result
     },
   )
-}
-
-/**
- * Opens the folder marked `\Drafts`, or else the first fallback folder that
- * exists, and returns its path, or undefined when there is none.
- */
-async function openDraftsFolder(client: ImapFlow): Promise<string | undefined> {
-  const folders = await client.list().catch(() => [])
-  const marked = findDraftsFolder(folders)
-  const candidates = marked ? [marked] : FALLBACK_DRAFTS_FOLDERS
-  for (const path of candidates) {
-    try {
-      await client.mailboxOpen(path)
-      return path
-    } catch {
-      // try the next one
-    }
-  }
-  return undefined
-}
-
-/**
- * Returns the path of the folder the server marks with the `\Drafts`
- * special-use attribute (RFC 6154), or undefined if none is marked.
- */
-export function findDraftsFolder(folders: ListResponse[]): string | undefined {
-  return folders.find((folder) =>
-    [...folder.flags].some((flag) => flag.toLowerCase() === "\\drafts"),
-  )?.path
 }

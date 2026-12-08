@@ -63,8 +63,10 @@ async function rawSession(transport: InMemoryTransport) {
 const ALL_TOOLS = [
   "archive_emails",
   "create_draft",
+  "get_draft",
   "get_email",
   "get_thread",
+  "list_drafts",
   "mark_emails",
   "move_emails",
   "search_emails",
@@ -110,8 +112,10 @@ describe("protocol revision 2026-07-28", () => {
     await client.connect(serve("read-only"))
     const { tools } = await client.listTools()
     expect(tools.map((t) => t.name).sort()).toEqual([
+      "get_draft",
       "get_email",
       "get_thread",
+      "list_drafts",
       "search_emails",
     ])
     const result = await client.callTool({
@@ -159,8 +163,10 @@ describe.each(["2025-11-25", "2025-06-18"])("protocol revision %s", (rev) => {
     const list = await session.request("tools/list")
     const tools = list.result?.tools as { name: string }[]
     expect(tools.map((t) => t.name).sort()).toEqual([
+      "get_draft",
       "get_email",
       "get_thread",
+      "list_drafts",
       "search_emails",
     ])
     const call = await session.request("tools/call", {
