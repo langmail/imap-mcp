@@ -32,6 +32,7 @@ const DEFAULT_ACCESS: AccessLevel = "everything"
 export const TOOL_ACCESS: Record<string, AccessLevel> = {
   archive_emails: "no-send",
   create_draft: "no-send",
+  delete_draft: "no-send",
   forward_message: "everything",
   get_draft: "read-only",
   get_email: "read-only",

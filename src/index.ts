@@ -19,6 +19,7 @@ import { pqcWarning } from "./pqc.js"
 import { type Imap, sharedConnection } from "./tools/imap.js"
 import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
+import { registerDeleteDraft } from "./tools/delete-draft.js"
 import { registerForwardMessage } from "./tools/forward-message.js"
 import { registerGetDraft } from "./tools/get-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
@@ -55,6 +56,7 @@ export function createServer(
   registerCreateDraft(imap, server, canSend)
   registerListDrafts(imap, server, canSend)
   registerGetDraft(imap, server, canSend)
+  registerDeleteDraft(imap, server)
   registerSearchEmails(imap, server)
   registerGetEmail(imap, server)
   registerGetThread(imap, server)

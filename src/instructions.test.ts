@@ -7,6 +7,7 @@ import { buildInstructions } from "./instructions.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerListDrafts } from "./tools/list-drafts.js"
 import { registerGetDraft } from "./tools/get-draft.js"
+import { registerDeleteDraft } from "./tools/delete-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
 import { registerGetThread } from "./tools/get-thread.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
@@ -29,6 +30,7 @@ function registeredTools(withSend = false): string[] {
   registerCreateDraft(imap, server)
   registerListDrafts(imap, server)
   registerGetDraft(imap, server)
+  registerDeleteDraft(imap, server)
   registerSearchEmails(imap, server)
   registerGetEmail(imap, server)
   registerGetThread(imap, server)

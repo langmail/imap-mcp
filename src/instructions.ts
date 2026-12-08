@@ -21,12 +21,14 @@ const FILING =
 const WRITING = [
   "Writing mail:",
   "- create_draft stages a new message, a reply (inReplyTo) or a forward (forwardOf) in the Drafts folder for the user to review and send themselves.",
+  "- delete_draft deletes a draft for good, such as the earlier version once you staged a replacement; it never touches sent or received mail.",
   "",
 ]
 
 const WRITING_AND_SENDING = [
   "Writing mail:",
   "- create_draft stages a new message, a reply (inReplyTo) or a forward (forwardOf) in the Drafts folder for the user to review.",
+  "- delete_draft deletes a draft for good, such as the earlier version once you staged a replacement; it never touches sent or received mail.",
   "- send_draft sends a draft from the Drafts folder by its draftId, one create_draft staged or one the user wrote in their mail app, once the user has approved it.",
   "- reply_to_message and forward_message compose and send a reply or forward in one call, when the user has already asked for exactly that to be sent.",
   "",

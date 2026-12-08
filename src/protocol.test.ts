@@ -63,6 +63,7 @@ async function rawSession(transport: InMemoryTransport) {
 const ALL_TOOLS = [
   "archive_emails",
   "create_draft",
+  "delete_draft",
   "get_draft",
   "get_email",
   "get_thread",
