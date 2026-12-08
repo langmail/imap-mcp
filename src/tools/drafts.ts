@@ -28,7 +28,7 @@ const PREVIEW_CHARS = 500
  * Returns the path of the folder the server marks with the `\Drafts`
  * special-use attribute (RFC 6154), or undefined if none is marked.
  */
-export function findDraftsFolder(folders: ListResponse[]): string | undefined {
+function findDraftsFolder(folders: ListResponse[]): string | undefined {
   return folders.find((folder) =>
     [...folder.flags].some((flag) => flag.toLowerCase() === "\\drafts"),
   )?.path
@@ -117,6 +117,7 @@ export async function resolveDraft(
 export interface StagedDraft {
   parsed: ParsedMail
   hasText: boolean
+  flags?: Set<string>
 }
 
 /** Whether the message has a text/plain part of its own, not an attachment. */
@@ -137,20 +138,30 @@ export async function readDraft(
 ): Promise<StagedDraft | undefined> {
   const msg = await client.fetchOne(
     String(uid),
-    { uid: true, source: true, bodyStructure: true },
+    { uid: true, source: true, bodyStructure: true, flags: true },
     { uid: true },
   )
   if (!msg || !msg.source) return undefined
   return {
     parsed: await simpleParser(msg.source),
     hasText: hasTextPart(msg.bodyStructure),
+    flags: msg.flags,
   }
 }
 
-/** The addresses of a parsed header, groups flattened. */
-function addressesOf(
+/** One address of a header. */
+export interface Mailbox {
+  name: string
+  address: string
+}
+
+export const formatMailbox = (m: Mailbox) =>
+  m.name ? `${m.name} <${m.address}>` : m.address
+
+/** The addresses of a parsed header, which mailparser may split in several. */
+export function mailboxesOf(
   field?: AddressObject | AddressObject[],
-): { name: string; address: string }[] {
+): Mailbox[] {
   const objects = Array.isArray(field) ? field : field ? [field] : []
   const flat = (
     entries: AddressObject["value"],
@@ -158,13 +169,26 @@ function addressesOf(
     entries.flatMap((e) => (e.group ? flat(e.group) : [e]))
   return objects
     .flatMap((o) => flat(o.value))
-    .filter((e): e is { name: string; address: string } => Boolean(e.address))
+    .filter((e): e is Mailbox => Boolean(e.address))
+    .map((e) => ({ name: e.name, address: e.address }))
 }
 
 const formatAddressList = (field?: AddressObject | AddressObject[]) =>
-  addressesOf(field)
-    .map((m) => (m.name ? `${m.name} <${m.address}>` : m.address))
-    .join(", ")
+  mailboxesOf(field).map(formatMailbox).join(", ")
+
+/** HTML as plain text: line breaks kept, tags dropped, common entities decoded. */
+export const htmlToText = (html: string) =>
+  html
+    .replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<br\s*\/?>|<\/(p|div|li|h\d)>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
 
 /**
  * The draft's lines as langmail-mcp's draft tools print them, without the
@@ -201,32 +225,32 @@ export function formatDraft({ parsed, hasText }: StagedDraft): string {
 
 /**
  * The body preview: the text part, or the HTML's words when the text part
- * is missing or blank. mailparser fills `text` from the HTML when there is
- * no text part, so `hasText` says which one it came from.
+ * is missing or blank. mailparser fills `text` from the HTML only when the
+ * HTML is the root part, so `hasText` says whether `text` is a part of its own.
  */
 function bodyLine(parsed: ParsedMail, hasText: boolean): string {
-  const hasHtml = typeof parsed.html === "string"
-  const text = parsed.text ?? ""
-  const fromText = hasText && (text.trim() !== "" || !hasHtml)
+  const html = typeof parsed.html === "string" ? parsed.html : undefined
+  const text = hasText ? (parsed.text ?? "") : ""
+  const fromText = hasText && (text.trim() !== "" || html === undefined)
   const kind =
-    hasText && hasHtml
+    hasText && html !== undefined
       ? fromText
         ? "text + html"
         : "text + html, text part blank, shown from html"
-      : hasHtml
+      : html !== undefined
         ? "html"
         : "text"
-  // Without a text part, mailparser's text is already the HTML's words.
-  const words =
-    fromText || !hasText
-      ? text
-      : (parsed.html as string).replace(/<[^>]*>/g, " ")
+  const words = fromText
+    ? text
+    : html !== undefined
+      ? htmlToText(html)
+      : (parsed.text ?? "")
   const flat = words.replace(/\s+/g, " ").trim()
   const preview = flat
     ? flat.length > PREVIEW_CHARS
       ? `${flat.slice(0, PREVIEW_CHARS)}…`
       : flat
-    : !fromText && hasHtml && (parsed.html as string).trim()
+    : !fromText && html?.trim()
       ? "(no text; the html part holds only markup)"
       : "(empty)"
   return `body (${kind}): ${preview}`

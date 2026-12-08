@@ -250,12 +250,21 @@ describe("list_drafts", () => {
       to: ["Nadia Bram <nadia@example.org>"],
       bcc: ["archive@example.org"],
       subject: "Plans",
-      html: "<p>See you <b>Friday</b></p>",
+      html: "<p>See you <b>Friday</b> &amp; Saturday</p>",
+      // An attachment nests the HTML inside multipart/mixed, where
+      // mailparser derives no text from it.
+      attachments: [
+        {
+          filename: "notes.txt",
+          content: Buffer.from("hi").toString("base64"),
+        },
+      ],
     })
     const draftId = /draftId: (.*)/.exec(staged.content[0].text)?.[1]
     const out = (await listDrafts(imap, args())).content[0].text
     expect(out).toContain(`1. draftId: ${draftId}`)
     expect(out).toContain("   bcc: archive@example.org")
-    expect(out).toContain("   body (html): See you Friday")
+    expect(out).toContain("   body (html): See you Friday & Saturday")
+    expect(out).toContain("     1. notes.txt — text/plain — 2 B")
   })
 })

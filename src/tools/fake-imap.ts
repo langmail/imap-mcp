@@ -114,6 +114,17 @@ const headerOf = (raw: string, name: string): string | undefined => {
   return new RegExp(`^${name}: (.*)$`, "im").exec(head)?.[1].trim()
 }
 
+/** Whether a raw message has a text/plain part that is not an attachment. */
+const hasTextBody = (raw: string): boolean =>
+  raw
+    .split(/\r?\n\r?\n/)
+    .map((block) => block.replace(/\r?\n[ \t]+/g, " "))
+    .some(
+      (block) =>
+        /^Content-Type: text\/plain/im.test(block) &&
+        !/^Content-Disposition: attachment/im.test(block),
+    )
+
 export function fakeClient(
   folders: FakeFolder[],
   capabilities: string[] = ["MOVE", "UIDPLUS", "OBJECTID"],
@@ -279,7 +290,7 @@ export function fakeClient(
           flags: [...(flags ?? [])],
           source: content,
           // Enough structure for the draft tools: whether a text part exists.
-          bodyStructure: /^Content-Type: text\/plain/im.test(content)
+          bodyStructure: hasTextBody(content)
             ? {
                 type: "multipart/mixed",
                 childNodes: [{ type: "text/plain", part: "1" }],

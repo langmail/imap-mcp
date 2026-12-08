@@ -13,6 +13,7 @@ import {
   type ToolResult,
 } from "./imap.js"
 import {
+  draftIdOf,
   formatDraft,
   openDraftsFolder,
   readDraft,
@@ -48,7 +49,8 @@ export async function getDraft(
     const staged = await readDraft(client, uid)
     if (!staged) return notFound()
     return textResult(
-      `Draft (not sent):\ndraftId: ${draftId}\n${formatDraft(staged)}`,
+      // The draft's own id, also when it was named by a message id.
+      `Draft (not sent):\ndraftId: ${draftIdOf({ uid, flags: staged.flags }, folder)}\n${formatDraft(staged)}`,
     )
   })
 }

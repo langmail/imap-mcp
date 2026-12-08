@@ -98,6 +98,56 @@ describe("get_draft", () => {
     expect(out).toContain(`body (text): ${"x".repeat(500)}…`)
   })
 
+  test("a blank text part next to HTML is previewed from the HTML", async () => {
+    const source = [
+      "From: dana@example.com",
+      "To: nadia@example.org",
+      "Subject: Blank",
+      'Content-Type: multipart/alternative; boundary="b"',
+      "",
+      "--b",
+      "Content-Type: text/plain",
+      "",
+      " ",
+      "--b",
+      "Content-Type: text/html",
+      "",
+      "<style>p { color: red }</style><p>Hello&nbsp;there</p>",
+      "--b--",
+      "",
+    ].join("\r\n")
+    const drafts = folders()
+    drafts[1].messages = [
+      {
+        uid: 5,
+        date: "2026-10-07T12:00:00Z",
+        subject: "Blank",
+        from: "dana@example.com",
+        source,
+        bodyStructure: {
+          type: "multipart/alternative",
+          childNodes: [
+            { type: "text/plain", part: "1" },
+            { type: "text/html", part: "2" },
+          ],
+        },
+      },
+    ]
+    const out = (await getDraft(fakeClient(drafts).imap, appId())).content[0]
+      .text
+    expect(out).toContain(
+      "body (text + html, text part blank, shown from html): Hello there",
+    )
+  })
+
+  test("prints the draft's own id when named by its message id", async () => {
+    const drafts = folders()
+    drafts[1].messages[0].flags = ["\\Draft", "$draftid:keyed-1"]
+    const out = (await getDraft(fakeClient(drafts).imap, appId())).content[0]
+      .text
+    expect(out).toContain("draftId: keyed-1\n")
+  })
+
   test("an unknown id, or a UID id from another UIDVALIDITY, is not found", async () => {
     for (const id of ["no-such-draft", appId("6"), "bad id!"]) {
       const result = await getDraft(fakeClient(folders()).imap, id)
