@@ -1,3 +1,10 @@
+# [4.5.0](https://github.com/langmail/imap-mcp/compare/v4.4.0...v4.5.0) (2026-12-08)
+
+
+### Features
+
+* **delete_draft:** delete a staged draft for good ([#119](https://github.com/langmail/imap-mcp/issues/119)) ([ec3ca56](https://github.com/langmail/imap-mcp/commit/ec3ca56f4c1988c0d640218f495b9fa8f60cc3b7)), closes [#58](https://github.com/langmail/imap-mcp/issues/58)
+
 # [4.4.0](https://github.com/langmail/imap-mcp/compare/v4.3.0...v4.4.0) (2026-12-08)
 
 
