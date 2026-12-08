@@ -27,7 +27,7 @@ const WRITING = [
 const WRITING_AND_SENDING = [
   "Writing mail:",
   "- create_draft stages a new message, a reply (inReplyTo) or a forward (forwardOf) in the Drafts folder for the user to review.",
-  "- send_draft sends a staged draft by its draftId, once the user has approved it.",
+  "- send_draft sends a draft from the Drafts folder by its draftId, one create_draft staged or one the user wrote in their mail app, once the user has approved it.",
   "",
 ]
 

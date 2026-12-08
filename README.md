@@ -498,7 +498,7 @@ Sends a draft from your Drafts folder: one `create_draft` staged, or any other d
 
 A second send of the same draft is refused: while the first one runs, after it went out, and after a send whose outcome is unknown, such as a timeout. The draft carries the keyword `$sending` while it is being sent, and keeps it when the outcome is unknown, so a restart does not send it again. When the SMTP server refuses the message, the result quotes its reply and the draft stays a draft, with the same `draftId`.
 
-A draft you wrote in your mail app gets a new `draftId` each time the app saves it again; an old id is refused, nothing is sent, and the agent is told to call `list_drafts` for the current one. When `send_draft` takes such a draft, it adds a `$draftid:` keyword derived from its id, in the same step as `$sending`, and the copy in Sent keeps it, so a repeat call is refused as already sent, also after a restart. On a server that keeps no keywords, a repeat is refused because the draft is no longer in Drafts.
+A draft you wrote in your mail app gets a new `draftId` each time the app saves it again; an old id is refused, nothing is sent, and the agent is told to call `list_drafts` for the current one. When `send_draft` takes such a draft, it adds a `$draftid:` keyword derived from its id, in the same step as `$sending`, and the copy in Sent keeps it, so a repeat call is refused as already sent, also after a restart. On a server that keeps no keywords, a repeat is refused because the draft is no longer in Drafts. While that keyword is on a draft still in Drafts (during a send, or after one whose outcome is unknown), `list_drafts` shows it as its `draftId`.
 
 **Parameters:**
 

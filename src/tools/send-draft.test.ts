@@ -431,6 +431,16 @@ describe("send_draft with a draft written in a mail app", () => {
     expectSentOnce(t)
   })
 
+  test("without a Sent folder, refuses a repeat after a restart", async () => {
+    const t = setup({ drafts: [appDraft()], sent: false })
+    expect((await t.send({ draftId: idOf() })).isError).toBeUndefined()
+    const restarted = setup({ drafts: t.drafts.messages, sent: false })
+    expect(text(await restarted.send({ draftId: idOf() }))).toContain(
+      "already been sent",
+    )
+    expect(restarted.sendMail).not.toHaveBeenCalled()
+  })
+
   test("refuses a repeat, in the same process and after a restart", async () => {
     const t = setup({ drafts: [appDraft()] })
     await t.send({ draftId: idOf() })

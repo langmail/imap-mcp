@@ -1,6 +1,6 @@
 // send_draft: sends a draft, staged by create_draft or written in a mail app,
-// over SMTP, and leaves one copy in Sent. Shaped like langmail-mcp's send_draft. The differences are in
-// the description: on IMAP, delivery (SMTP) and filing (IMAP) are two steps,
+// over SMTP, and leaves one copy in Sent. Shaped like langmail-mcp's
+// send_draft. The differences are in the description: on IMAP, delivery (SMTP) and filing (IMAP) are two steps,
 // and the result carries no threadId, blobId or messageId.
 //
 // Three phases, so the shared IMAP connection is free while SMTP runs:
@@ -27,6 +27,7 @@ import {
 import {
   OUTWARD_DESTRUCTIVE,
   decodeMessageId,
+  encodeMessageId,
   errorMessage,
   errorResult,
   examine,
@@ -125,10 +126,14 @@ export function withoutHeader(raw: Buffer, name: string): Buffer {
 /**
  * The id that marks a draft written in a mail app, and its copy in Sent,
  * once send_draft took it: derived from its `u.` id, so a repeat call after
- * a restart finds it, and a token as a keyword needs.
+ * a restart finds it, and a token as a keyword needs. The id is spelled as
+ * list_drafts spells it, so another spelling of it gets the same stamp.
  */
-export const sendStamp = (draftId: string) =>
-  `u-${createHash("sha256").update(draftId).digest("base64url").slice(0, 32)}`
+export function sendStamp(draftId: string): string {
+  const ref = decodeMessageId(draftId)
+  const id = ref ? encodeMessageId(ref) : draftId
+  return `u-${createHash("sha256").update(id).digest("base64url").slice(0, 32)}`
+}
 
 const isDraftIdKeyword = (flag: string) =>
   flag.toLowerCase().startsWith("$draftid:")
