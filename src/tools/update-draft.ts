@@ -202,16 +202,19 @@ const quoteTails = (staged: Body): Body => ({
 
 /** The staged forward block in each part, from create_draft's title on. */
 function forwardTails(staged: Body): Body | undefined {
-  // At a line's start, so a quoted forward ("> ----…") does not count.
-  const at = (part: string | undefined, marker: string) => {
-    if (part === undefined) return undefined
-    if (part.startsWith(marker)) return part.trimEnd()
-    const i = part.indexOf(`\n${marker}`)
-    return i < 0 ? undefined : part.slice(i + 1).trimEnd()
-  }
+  // The text title at a line's start, so a quoted one ("> ----…") does not
+  // count; the HTML block anywhere, as create_draft puts it after `<br>`.
+  const text = staged.text
+  const t = text?.startsWith(FORWARD_TITLE)
+    ? 0
+    : (text?.indexOf(`\n${FORWARD_TITLE}`) ?? -1) + 1
+  const h = staged.html?.indexOf(`<div>${FORWARD_TITLE}`) ?? -1
   const tails = {
-    text: at(staged.text, FORWARD_TITLE),
-    html: at(staged.html, `<div>${FORWARD_TITLE}`),
+    text:
+      text !== undefined && (t > 0 || text.startsWith(FORWARD_TITLE))
+        ? text.slice(t).trimEnd()
+        : undefined,
+    html: h < 0 ? undefined : staged.html!.slice(h).trimEnd(),
   }
   return tails.text !== undefined || tails.html !== undefined
     ? tails
@@ -483,8 +486,8 @@ function bodyRefusal(
         : []
   if (!given) return undefined
   return errorResult(
-    `This draft has both a plain-text and an HTML body, and only \`${given}\` was given — the ` +
-      `\`${stale}\` version would keep its old content, and that is the one most mail clients ` +
+    `Only \`${given}\` was given, but the edited draft would have both a plain-text and an HTML body — the ` +
+      `\`${stale}\` version would not say the same, and that is the one most mail clients ` +
       "show. Pass both `text` and `html`, or stage a fresh draft with create_draft. Nothing was changed.",
   )
 }

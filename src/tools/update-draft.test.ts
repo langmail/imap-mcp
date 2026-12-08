@@ -348,7 +348,11 @@ describe("update_draft", () => {
       /^Dinner is on Friday now\.\n\n---------- Forwarded message ---------\nFrom: Nadia Bram/,
     )
     expect(mail.text).not.toContain("FYI")
-    expect(mail.html).toMatch(/^<p>Dinner is on Friday now\.<\/p>/)
+    expect(mail.html).toMatch(
+      /^<p>Dinner is on Friday now\.<\/p>\n<br><div>---------- Forwarded message ---------<br>From: Nadia Bram/,
+    )
+    expect(mail.html).toContain("Shall we meet on Thursday?")
+    expect(mail.html).not.toContain("FYI")
     expect(mail.attachments.map((a) => a.filename)).toEqual(["menu.pdf"])
   })
 
