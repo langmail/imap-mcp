@@ -27,6 +27,9 @@ vi.mock("./tools/list-drafts.js", () => ({
 vi.mock("./tools/get-draft.js", () => ({
   registerGetDraft: vi.fn(),
 }))
+vi.mock("./tools/delete-draft.js", () => ({
+  registerDeleteDraft: vi.fn(),
+}))
 vi.mock("./tools/search-emails.js", () => ({
   registerSearchEmails: vi.fn(),
 }))
@@ -72,6 +75,7 @@ vi.mock("./pqc.js", () => ({
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerListDrafts } from "./tools/list-drafts.js"
 import { registerGetDraft } from "./tools/get-draft.js"
+import { registerDeleteDraft } from "./tools/delete-draft.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
 import { registerGetEmail } from "./tools/get-email.js"
 import { registerGetThread } from "./tools/get-thread.js"
@@ -136,6 +140,7 @@ describe("main", () => {
     const imap = vi.mocked(registerCreateDraft).mock.calls[0][0]
     expect(vi.mocked(registerListDrafts).mock.calls[0][0]).toBe(imap)
     expect(vi.mocked(registerGetDraft).mock.calls[0][0]).toBe(imap)
+    expect(vi.mocked(registerDeleteDraft).mock.calls[0][0]).toBe(imap)
     expect(vi.mocked(registerSearchEmails).mock.calls[0][0]).toBe(imap)
     expect(vi.mocked(registerGetEmail).mock.calls[0][0]).toBe(imap)
     expect(vi.mocked(registerGetThread).mock.calls[0][0]).toBe(imap)

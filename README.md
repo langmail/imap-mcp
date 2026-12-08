@@ -11,7 +11,7 @@
 
 <p align="center">
   <b>IMAP MCP server: your AI agent searches, reads, files, drafts and sends email in any IMAP mailbox.</b><br>
-  Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, files them with <code>archive_emails</code>, <code>move_emails</code> and <code>trash_emails</code>, marks them with <code>mark_emails</code>, saves drafts for you to review with <code>create_draft</code>, lists and reads them back with <code>list_drafts</code> and <code>get_draft</code>, and sends them with <code>send_draft</code> once you approve, or replies and forwards in one step with <code>reply_to_message</code> and <code>forward_message</code>, when an SMTP server is set. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
+  Your agent finds and reads mail in every folder with <code>search_emails</code>, <code>get_email</code> and <code>get_thread</code>, files them with <code>archive_emails</code>, <code>move_emails</code> and <code>trash_emails</code>, marks them with <code>mark_emails</code>, saves drafts for you to review with <code>create_draft</code>, lists and reads them back with <code>list_drafts</code> and <code>get_draft</code>, deletes one with <code>delete_draft</code>, and sends them with <code>send_draft</code> once you approve, or replies and forwards in one step with <code>reply_to_message</code> and <code>forward_message</code>, when an SMTP server is set. It works with any IMAP server that accepts a password login and with any MCP client that starts local servers, such as Claude Desktop, Claude Code or Cursor.
 </p>
 
 <p align="center">
@@ -200,19 +200,19 @@ Nextcloud runs no IMAP server of its own: its Mail app connects to a mailbox som
 imap-mcp runs on your computer, started by your MCP client, and logs in to one mailbox with the settings above. What the agent can do there:
 
 - **It sends mail only when you set it up.** `create_draft` saves a draft in your Drafts folder for you to review. Without `SMTP_HOST`, nothing is ever sent: you send drafts yourself. With it, `send_draft` sends a draft the agent names, and `reply_to_message` and `forward_message` compose and send a reply or forward in one call, without a draft for you to review first. Sending cannot be undone; keep your client asking before it runs these tools, or leave them out with the `no-send` access level.
-- **It never deletes mail for good.** `trash_emails` moves mail to Trash, where it stays recoverable until you empty Trash. There is no permanent delete and no tool that empties a folder.
-- **It changes the mailbox only through its tools**: marking read, starred or to-do, archiving, moving, trashing and saving drafts. Searching and reading never mark mail read.
+- **It never deletes sent or received mail for good.** `trash_emails` moves mail to Trash, where it stays recoverable until you empty Trash. The one permanent delete is `delete_draft`, which removes an unsent draft and refuses any other message. No tool empties a folder.
+- **It changes the mailbox only through its tools**: marking read, starred or to-do, archiving, moving, trashing, and saving and deleting drafts. Searching and reading never mark mail read.
 - **These tools reach someone else.** `send_draft`, `reply_to_message` and `forward_message`, when `SMTP_HOST` is set, deliver mail to its recipients. `unsubscribe_from_list` sends a newsletter's one-click unsubscribe request (RFC 8058) to the link in the message's `List-Unsubscribe` header. Leave them all out with the `no-send` access level.
 
 ### Access levels
 
 `--access` or `MCP_ACCESS` sets what the agent may do through imap-mcp. The flag wins when both are set; changing the level needs a restart of the server.
 
-| Level                  | The agent may                                                   | Tools                                                                                                                                                                                                                                                               |
-| ---------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`                                                                                                                                                                                              |
-| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`                                                                                                              |
-| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `unsubscribe_from_list`, and `send_draft`, `reply_to_message` and `forward_message` when `SMTP_HOST` is set |
+| Level                  | The agent may                                                   | Tools                                                                                                                                                                                                                                                                               |
+| ---------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`                                                                                                                                                                                                              |
+| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `delete_draft`                                                                                                              |
+| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `delete_draft`, `unsubscribe_from_list`, and `send_draft`, `reply_to_message` and `forward_message` when `SMTP_HOST` is set |
 
 A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. An unknown value stops the server at start with exit code 2. The level is logged on stderr at start.
 
@@ -490,6 +490,26 @@ When `send_draft` is offered, it sends the draft by the same `draftId`.
 }
 ```
 
+### `delete_draft`
+
+Changes the mailbox. Access level: `no-send`. Annotated as destructive, so clients may ask before running it.
+
+Deletes one unsent draft for good, such as the earlier version once the agent staged a replacement. The draft is expunged from your Drafts folder, not moved to Trash, and cannot be recovered; afterwards `get_draft` answers that the draft is not found. A message without the `\Draft` flag, sent or received mail, is refused whatever id is passed, and so is a draft `send_draft` is sending or lost track of (the `$sending` keyword). On a server without UIDPLUS (RFC 4315), a Drafts folder that holds other messages marked `\Deleted` is left alone, since its expunge would remove them too. A refusal changes nothing.
+
+**Parameters:**
+
+- `draftId` (string, required): the `draftId` from `create_draft` or `list_drafts`
+
+**Example:**
+
+```json
+{
+  "draftId": "6b1f3c2e-8d4a-4e7b-9a10-2c5d7e9f0a11"
+}
+```
+
+The result names the deleted draft's subject and recipients, with Bcc labelled as such.
+
 ### `send_draft`
 
 Reaches other people. Access level: `everything`, and only offered when `SMTP_HOST` is set ([Sending mail](#sending-mail)).
@@ -618,7 +638,7 @@ The MCP Registry lists several servers for IMAP. Some send mail over SMTP, offer
 
 - It sends mail only from a draft and only once you set `SMTP_HOST`; without it, the agent saves drafts and you send them. The `no-send` level turns off sending and unsubscribing, the requests that leave your mailbox.
 - [Access levels](#access-levels) take tools away from the agent, so a `read-only` agent cannot change your mailbox at all.
-- Searching and reading never mark mail read, and nothing is ever deleted for good.
+- Searching and reading never mark mail read, and only an unsent draft is ever deleted for good.
 - It searches every folder at once, follows a conversation into Sent, and keeps message ids stable when mail moves, where the server supports it (OBJECTID or Gmail's ids).
 - Bodies come as readable text or Markdown, also for HTML-only mail.
 - It handles one mailbox per server entry, logs in with a password only and has no OAuth.
