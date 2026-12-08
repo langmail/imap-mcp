@@ -105,7 +105,9 @@ export function sharedConnection(createClient: () => ImapFlow): Imap {
       await client.connect()
     } catch (err) {
       client.close()
-      throw new Error(`IMAP connection error: ${errorMessage(err)}`)
+      throw new Error(`IMAP connection error: ${errorMessage(err)}`, {
+        cause: err,
+      })
     }
     current = client
     return client
