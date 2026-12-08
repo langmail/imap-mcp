@@ -27,13 +27,13 @@
     "LICENSE-MIT"
   ],
   "scripts": {
-    "build": "tsc && shx chmod +x dist/*.js",
+    "build": "tsc --noEmit && shx rm -rf dist && tsc -p tsconfig.build.json && shx chmod +x dist/*.js",
     "prepare": "npm run build && husky",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
-    "watch": "tsc --watch",
+    "watch": "tsc -p tsconfig.build.json --watch",
     "semantic-release": "semantic-release",
     "format": "prettier --write src/.",
     "format:check": "prettier --check src/."
