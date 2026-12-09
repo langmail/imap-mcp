@@ -45,6 +45,7 @@ export const TOOL_ACCESS: Record<string, AccessLevel> = {
   send_draft: "everything",
   trash_emails: "no-send",
   unsubscribe_from_list: "everything",
+  update_draft: "no-send",
 }
 
 const NAMES: Record<AccessLevel, string> = {

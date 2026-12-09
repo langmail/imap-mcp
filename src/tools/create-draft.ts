@@ -56,6 +56,20 @@ const addressList = (field: string) =>
       `${field}: each a bare address (person@example.com) or "Name <person@example.com>". Up to ${MAX_RECIPIENTS}.`,
     )
 
+/** One file to attach, by its bytes: IMAP has no blob to point at. */
+export const attachmentSchema = z.object({
+  filename: z.string().min(1).describe("The name the recipient sees."),
+  content: z
+    .string()
+    .describe("The file's raw bytes, base64-encoded (not a data: URL)."),
+  mimeType: z
+    .string()
+    .optional()
+    .describe(
+      "Media type; guessed from the filename's extension when omitted.",
+    ),
+})
+
 export const createDraftShape = {
   to: addressList(
     "Recipients. With inReplyTo they default to the original's sender; an empty list is an explicit nobody",
@@ -86,20 +100,7 @@ export const createDraftShape = {
       "HTML body. Pass text as well when both are wanted; they are staged as alternatives of the same message.",
     ),
   attachments: z
-    .array(
-      z.object({
-        filename: z.string().min(1).describe("The name the recipient sees."),
-        content: z
-          .string()
-          .describe("The file's raw bytes, base64-encoded (not a data: URL)."),
-        mimeType: z
-          .string()
-          .optional()
-          .describe(
-            "Media type; guessed from the filename's extension when omitted.",
-          ),
-      }),
-    )
+    .array(attachmentSchema)
     .max(MAX_ATTACHMENTS)
     .optional()
     .describe(
@@ -157,7 +158,8 @@ export const createDraftDescription = (canSend: boolean) =>
     : "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review, edit and send from their mail app, and this server never sends mail. ") +
   "For a reply, the recipients, the Re: subject and the In-Reply-To/References headers come from the original, so the draft lands in the same conversation in every mail client, and the original is quoted below the new text. " +
   "A forward carries the original's body and files. Files of your own go in attachments as base64 content; there is no file path. " +
-  "Returns the draftId, the sender, recipients, subject and a preview of the body. " +
+  "If you may have staged this draft in an earlier session, check list_drafts first and edit that one with update_draft instead of staging another. " +
+  "Returns the draftId, which get_draft and update_draft take, the sender, recipients, subject and a preview of the body. " +
   "Find the message to reply to or forward with search_emails or get_thread, and read it with get_email."
 
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+$/
@@ -192,7 +194,7 @@ const escapeHtml = (s: string) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
 
-const textAsHtml = (s: string) =>
+export const textAsHtml = (s: string) =>
   `<p>${escapeHtml(s).replace(/\r?\n/g, "<br>")}</p>`
 
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")
@@ -229,7 +231,7 @@ function originalHtml(original: ParsedMail): string {
   return textAsHtml(cut ? `${text}\n${SHORTENED}` : text)
 }
 
-function quoteBelow(
+export function quoteBelow(
   body: { text?: string; html?: string },
   original: ParsedMail,
 ): { text?: string; html?: string } {
@@ -251,6 +253,9 @@ function quoteBelow(
   }
 }
 
+/** The first line of a forward's block, in both body parts. */
+export const FORWARD_TITLE = "---------- Forwarded message ---------"
+
 function forwardBlock(original: ParsedMail): { text: string; html: string } {
   const header: [string, string][] = [
     ["From", mailboxesOf(original.from).map(formatMailbox).join(", ")],
@@ -260,7 +265,7 @@ function forwardBlock(original: ParsedMail): { text: string; html: string } {
     ["Cc", mailboxesOf(original.cc).map(formatMailbox).join(", ")],
   ]
   const lines = header.filter(([, value]) => value)
-  const title = "---------- Forwarded message ---------"
+  const title = FORWARD_TITLE
   const text = (original.text ?? "").trim()
   const html =
     typeof original.html === "string" && original.html
@@ -278,8 +283,9 @@ const prefixed = (prefix: string, pattern: RegExp, subject?: string) => {
 }
 
 /** The base64 attachments, decoded, or an error naming the bad one. */
-function decodeAttachments(
+export function decodeAttachments(
   attachments: CreateDraftArgs["attachments"],
+  nothing = NOTHING_STAGED,
 ): MailComposerAttachment[] | ToolResult {
   const decoded: MailComposerAttachment[] = []
   let total = 0
@@ -287,13 +293,13 @@ function decodeAttachments(
     const clean = a.content.replace(/\s/g, "")
     if (!/^[A-Za-z0-9+/_-]*={0,2}$/.test(clean) || clean.length % 4 === 1) {
       return errorResult(
-        `The \`content\` of ${a.filename} is not valid base64, so nothing was staged. Encode the file's raw bytes, not its text and not a data: URL.`,
+        `The \`content\` of ${a.filename} is not valid base64. ${nothing} Encode the file's raw bytes, not its text and not a data: URL.`,
       )
     }
     const content = Buffer.from(clean, "base64")
     if (content.length === 0) {
       return errorResult(
-        `The \`content\` of ${a.filename} is empty, so nothing was staged. Read the file again and pass its bytes.`,
+        `The \`content\` of ${a.filename} is empty. ${nothing} Read the file again and pass its bytes.`,
       )
     }
     total += content.length
@@ -305,7 +311,7 @@ function decodeAttachments(
   }
   if (total > MAX_CONTENT_BYTES) {
     return errorResult(
-      `These attachments come to more than the 25 MB of new files a message can carry. ${NOTHING_STAGED} Link to the large file instead.`,
+      `These attachments come to more than the 25 MB of new files a message can carry. ${nothing} Link to the large file instead.`,
     )
   }
   return decoded
@@ -316,7 +322,7 @@ function decodeAttachments(
  * images keep their cid: links, so a forward carries them as parts. An
  * HTML-only message gets its text from langmail, as get_email shows it.
  */
-async function readOriginal(
+export async function readOriginal(
   client: ImapFlow,
   id: string,
 ): Promise<ParsedMail | undefined> {
@@ -352,7 +358,7 @@ function htmlText(source: Buffer): string {
 }
 
 /** The parsed address fields, or an error naming the first invalid entry. */
-function parseRecipients(
+export function parseRecipients(
   args: CreateDraftArgs,
   nothing: string,
 ): Record<"to" | "cc" | "bcc", Mailbox[] | undefined> | ToolResult {
@@ -375,7 +381,7 @@ function parseRecipients(
   return out as Record<"to" | "cc" | "bcc", Mailbox[] | undefined>
 }
 
-const isError = (x: unknown): x is ToolResult =>
+export const isError = (x: unknown): x is ToolResult =>
   typeof x === "object" && x !== null && "content" in x && "isError" in x
 
 /** A draft stageDraft put in Drafts. */

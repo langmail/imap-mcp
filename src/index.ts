@@ -32,6 +32,7 @@ import { registerSearchEmails } from "./tools/search-emails.js"
 import { registerSendDraft, type Smtp } from "./tools/send-draft.js"
 import { registerTrashEmails } from "./tools/trash-emails.js"
 import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
+import { registerUpdateDraft } from "./tools/update-draft.js"
 
 /**
  * Builds the server with the tools `level` allows, all running on `imap`.
@@ -56,6 +57,7 @@ export function createServer(
   registerCreateDraft(imap, server, canSend)
   registerListDrafts(imap, server, canSend)
   registerGetDraft(imap, server, canSend)
+  registerUpdateDraft(imap, server)
   registerDeleteDraft(imap, server)
   registerSearchEmails(imap, server)
   registerGetEmail(imap, server)

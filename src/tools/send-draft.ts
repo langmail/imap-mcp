@@ -71,7 +71,7 @@ export const sendDraftShape = {
     .string()
     .min(1)
     .describe(
-      "The draft to send: the draftId create_draft returned, or one list_drafts or get_draft shows. A draft the user wrote in their mail app gets a new draftId each time the app saves it again.",
+      "The draft to send: the draftId create_draft or update_draft returned — edits do not change it — or one list_drafts or get_draft shows. A draft the user wrote in their mail app gets a new draftId each time the app saves it again.",
     ),
   idempotencyKey: z
     .string()
