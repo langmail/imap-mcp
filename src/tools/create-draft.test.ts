@@ -2,9 +2,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { simpleParser } from "mailparser"
 import type { McpServer } from "@modelcontextprotocol/server"
 
-import { createDraftShape, registerCreateDraft } from "./create-draft.js"
+import type { Links } from "../links.js"
+import {
+  createDraft,
+  createDraftShape,
+  registerCreateDraft,
+} from "./create-draft.js"
 import { fakeClient, type FakeFolder } from "./fake-imap.js"
-import { ACCOUNT_WRITE, encodeMessageId } from "./imap.js"
+import { ACCOUNT_WRITE, attachmentBlobId, encodeMessageId } from "./imap.js"
 
 type Args = Partial<Record<keyof typeof createDraftShape, unknown>>
 type Result = { content: { type: string; text: string }[]; isError?: boolean }
@@ -90,6 +95,7 @@ function setup(extra: FakeFolder[] = []) {
         subject: "Quarterly numbers",
         from: "nadia@example.org",
         source: ORIGINAL,
+        parts: { "2": "%PDF-1.4 figures" },
       },
       {
         uid: 2,
@@ -339,6 +345,70 @@ describe("create_draft", () => {
     expect(result.content[0].text).toMatch(
       /^The `content` of a\.txt is not valid base64/,
     )
+    expect(drafts.messages).toEqual([])
+  })
+
+  test("attaches a mailbox attachment and an uploaded file by blobId", async () => {
+    const { imap, drafts, staged, client } = setup()
+    const scan = Buffer.from(Array.from({ length: 300 }, (_, i) => i % 256))
+    const links = {
+      uploaded: vi.fn(async (id: string) =>
+        id === "up.scan" ? scan : undefined,
+      ),
+    } as unknown as Links
+
+    const result = await createDraft(
+      imap,
+      {
+        to: ["kim@example.com"],
+        text: "Both files.",
+        attachments: [
+          { blobId: attachmentBlobId(ORIGINAL_ID, "2"), filename: "q2.pdf" },
+          { blobId: "up.scan", filename: "scan.tiff", mimeType: "image/tiff" },
+        ],
+      },
+      false,
+      links,
+    )
+
+    expect(result.isError).toBeUndefined()
+    expect(drafts.messages).toHaveLength(1)
+    const mail = await staged()
+    expect(mail.attachments.map((a) => [a.filename, a.contentType])).toEqual([
+      ["q2.pdf", "application/pdf"],
+      ["scan.tiff", "image/tiff"],
+    ])
+    expect(mail.attachments[0].content.toString()).toBe("%PDF-1.4 figures")
+    expect(mail.attachments[1].content.equals(scan)).toBe(true)
+    expect(client.download).toHaveBeenCalledWith("1", "2", {
+      uid: true,
+      decodeText: false,
+    })
+  })
+
+  test("refuses a blobId that names no file, both blobId and content, or neither", async () => {
+    const { run, drafts } = setup()
+    const base = { to: ["kim@example.com"], text: "Hi" }
+
+    const unknown = await run({
+      ...base,
+      attachments: [{ blobId: "up.gone", filename: "scan.pdf" }],
+    })
+    expect(unknown.content[0].text).toMatch(
+      /^The blobId of scan\.pdf names no file: up\.gone\. Nothing was staged\./,
+    )
+    const both = await run({
+      ...base,
+      attachments: [{ blobId: "up.x", content: "aGk=", filename: "a.txt" }],
+    })
+    expect(both.content[0].text).toMatch(
+      /^"a\.txt" gives both `blobId` and `content`/,
+    )
+    const neither = await run({
+      ...base,
+      attachments: [{ filename: "a.txt" }],
+    })
+    expect(neither.content[0].text).toMatch(/^Attachment 1 names no file\./)
     expect(drafts.messages).toEqual([])
   })
 

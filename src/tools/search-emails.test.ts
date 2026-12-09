@@ -195,7 +195,7 @@ describe("search_emails", () => {
   test("lists attachments, hiding inline images", async () => {
     const out = await text(search(gmail(), { starred: true }).result)
     expect(out).toContain(
-      "   attachments:\n   1. invoice.pdf — application/pdf, 2.0 KB",
+      "   attachments:\n   1. invoice.pdf — application/pdf, 2.0 KB — blobId: a.",
     )
     expect(out).not.toContain("logo.png")
   })

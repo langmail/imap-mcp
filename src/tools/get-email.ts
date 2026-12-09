@@ -142,7 +142,7 @@ export async function getEmail(imap: Imap, id: string): Promise<ToolResult> {
     }
     body ??= await plainTextBody(client, msg)
 
-    const attachments = attachmentsOf(msg.bodyStructure)
+    const attachments = attachmentsOf(msg.bodyStructure, id)
     const attachmentSection =
       attachments.length > 0
         ? `\n\nAttachments (${attachments.length}):\n${attachments.map((a, i) => formatAttachmentLine(i + 1, a)).join("\n")}`

@@ -33,6 +33,8 @@ export const TOOL_ACCESS: Record<string, AccessLevel> = {
   archive_emails: "no-send",
   create_draft: "no-send",
   delete_draft: "no-send",
+  download_attachment: "read-only",
+  download_email: "read-only",
   forward_message: "everything",
   get_draft: "read-only",
   get_email: "read-only",
@@ -46,6 +48,7 @@ export const TOOL_ACCESS: Record<string, AccessLevel> = {
   trash_emails: "no-send",
   unsubscribe_from_list: "everything",
   update_draft: "no-send",
+  upload_attachments: "no-send",
 }
 
 const NAMES: Record<AccessLevel, string> = {

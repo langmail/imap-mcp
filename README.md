@@ -157,26 +157,33 @@ For several mailboxes, add the server once per mailbox under different names, su
 
 imap-mcp reads its settings from the environment, or from a `.env` file in the directory it starts in.
 
-| Variable                       | Required | Default         | Meaning                                                                                                                                                                                          |
-| ------------------------------ | -------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `IMAP_HOST`                    | Yes      |                 | Hostname of the IMAP server, such as `imap.example.com`                                                                                                                                          |
-| `IMAP_PORT`                    | No       | `993`           | Port of the IMAP server                                                                                                                                                                          |
-| `IMAP_USERNAME`                | Yes      |                 | Username to log in with, usually your email address. Also the From address of drafts that set none.                                                                                              |
-| `IMAP_PASSWORD`                | Yes      |                 | Password to log in with: an app password where your provider offers one ([Security](#credentials))                                                                                               |
-| `IMAP_USE_SSL`                 | No       | `false`         | `true` connects over TLS, as port 993 expects. Any other value connects without encryption: imap-mcp never upgrades a connection with STARTTLS, so your password and mail travel in clear text.  |
-| `IMAP_TLS_REJECT_UNAUTHORIZED` | No       | `true`          | `false` accepts a server certificate that is self-signed or not valid for `IMAP_HOST` ([TLS certificates](#tls-certificates))                                                                    |
-| `MCP_ACCESS`                   | No       | `everything`    | What the agent may do: `read-only`, `no-send` or `everything` ([Access levels](#access-levels)). The `--access` argument wins over it.                                                           |
-| `SMTP_HOST`                    | No       |                 | Hostname of the SMTP server, such as `smtp.example.com`. Set, it turns on `send_draft`, `reply_to_message` and `forward_message` ([Sending mail](#sending-mail)); unset, imap-mcp sends no mail. |
-| `SMTP_PORT`                    | No       | `465`           | Port of the SMTP server                                                                                                                                                                          |
-| `SMTP_USE_SSL`                 | No       | `true`          | `true` connects over TLS, as port 465 expects. `false` upgrades the connection with STARTTLS, as port 587 expects, and refuses a server that does not offer it.                                  |
-| `SMTP_USERNAME`                | No       | `IMAP_USERNAME` | Username to log in to the SMTP server with                                                                                                                                                       |
-| `SMTP_PASSWORD`                | No       | `IMAP_PASSWORD` | Password to log in to the SMTP server with                                                                                                                                                       |
+| Variable                       | Required | Default                | Meaning                                                                                                                                                                                          |
+| ------------------------------ | -------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `IMAP_HOST`                    | Yes      |                        | Hostname of the IMAP server, such as `imap.example.com`                                                                                                                                          |
+| `IMAP_PORT`                    | No       | `993`                  | Port of the IMAP server                                                                                                                                                                          |
+| `IMAP_USERNAME`                | Yes      |                        | Username to log in with, usually your email address. Also the From address of drafts that set none.                                                                                              |
+| `IMAP_PASSWORD`                | Yes      |                        | Password to log in with: an app password where your provider offers one ([Security](#credentials))                                                                                               |
+| `IMAP_USE_SSL`                 | No       | `false`                | `true` connects over TLS, as port 993 expects. Any other value connects without encryption: imap-mcp never upgrades a connection with STARTTLS, so your password and mail travel in clear text.  |
+| `IMAP_TLS_REJECT_UNAUTHORIZED` | No       | `true`                 | `false` accepts a server certificate that is self-signed or not valid for `IMAP_HOST` ([TLS certificates](#tls-certificates))                                                                    |
+| `MCP_ACCESS`                   | No       | `everything`           | What the agent may do: `read-only`, `no-send` or `everything` ([Access levels](#access-levels)). The `--access` argument wins over it.                                                           |
+| `MCP_HOST`                     | No       | `127.0.0.1`            | Where the listener for file links binds ([Saving and attaching files](#saving-and-attaching-files)); `0.0.0.0` in a container whose port you publish                                             |
+| `MCP_PORT`                     | No       | a free port            | The port of that listener                                                                                                                                                                        |
+| `MCP_PUBLIC_URL`               | No       | `http://<host>:<port>` | The base URL file links are minted under, with a wildcard host as `127.0.0.1`; set it when the agent reaches the listener at another address                                                     |
+| `SMTP_HOST`                    | No       |                        | Hostname of the SMTP server, such as `smtp.example.com`. Set, it turns on `send_draft`, `reply_to_message` and `forward_message` ([Sending mail](#sending-mail)); unset, imap-mcp sends no mail. |
+| `SMTP_PORT`                    | No       | `465`                  | Port of the SMTP server                                                                                                                                                                          |
+| `SMTP_USE_SSL`                 | No       | `true`                 | `true` connects over TLS, as port 465 expects. `false` upgrades the connection with STARTTLS, as port 587 expects, and refuses a server that does not offer it.                                  |
+| `SMTP_USERNAME`                | No       | `IMAP_USERNAME`        | Username to log in to the SMTP server with                                                                                                                                                       |
+| `SMTP_PASSWORD`                | No       | `IMAP_PASSWORD`        | Password to log in to the SMTP server with                                                                                                                                                       |
 
 Note the default of `IMAP_USE_SSL`: almost every provider needs `"IMAP_USE_SSL": "true"`, which the presets below set.
 
 ### Sending mail
 
 `send_draft`, `reply_to_message` and `forward_message` exist only when `SMTP_HOST` is set and the access level is `everything`. Most providers take the IMAP username and password for SMTP too, so `SMTP_HOST` is often the only setting to add, such as `smtp.gmail.com` or `smtp.fastmail.com`. imap-mcp always checks the SMTP server's certificate.
+
+### Saving and attaching files
+
+`download_attachment`, `download_email` and `upload_attachments` hand the agent a link and a `curl` command instead of the file, so a file's bytes never pass through the conversation. The links point at a small HTTP listener imap-mcp runs next to stdio, on `127.0.0.1` and a free port unless `MCP_HOST`, `MCP_PORT` or `MCP_PUBLIC_URL` say otherwise; it runs only once the IMAP settings are complete. The agent must run on the same machine, or reach the listener at `MCP_PUBLIC_URL`. The unguessable token in each link is its credential: a download link works for 24 hours, an upload link once within 15 minutes, and every link stops working when the server restarts. Uploaded files wait in the system's temp folder for an hour, for `create_draft` or `update_draft` to attach them, and are deleted then or when the server exits. These are the settings and links of [langmail-mcp](https://github.com/langmail/langmail-mcp)'s self-hosted mode.
 
 ### Presets
 
@@ -208,11 +215,11 @@ imap-mcp runs on your computer, started by your MCP client, and logs in to one m
 
 `--access` or `MCP_ACCESS` sets what the agent may do through imap-mcp. The flag wins when both are set; changing the level needs a restart of the server.
 
-| Level                  | The agent may                                                   | Tools                                                                                                                                                                                                                                                                                               |
-| ---------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`                                                                                                                                                                                                                              |
-| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `update_draft`, `delete_draft`                                                                                                              |
-| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `update_draft`, `delete_draft`, `unsubscribe_from_list`, and `send_draft`, `reply_to_message` and `forward_message` when `SMTP_HOST` is set |
+| Level                  | The agent may                                                   | Tools                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `download_attachment`, `download_email`                                                                                                                                                                                                                                                    |
+| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `download_attachment`, `download_email`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `update_draft`, `delete_draft`, `upload_attachments`                                                                                                              |
+| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `download_attachment`, `download_email`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `update_draft`, `delete_draft`, `upload_attachments`, `unsubscribe_from_list`, and `send_draft`, `reply_to_message` and `forward_message` when `SMTP_HOST` is set |
 
 A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. An unknown value stops the server at start with exit code 2. The level is logged on stderr at start.
 
@@ -302,7 +309,7 @@ Message ids are the server's stable id where it has one (OBJECTID, RFC 8474, or 
 
 Only reads the mailbox. Access level: `read-only`.
 
-Returns one message by the id `search_emails` or `get_thread` gave: subject, sender, recipients, date, folders, tags, the body as readable text or Markdown (converted with [`langmail`](https://www.npmjs.com/package/langmail), also for HTML-only mail; a message over 10 MB shows only its plain-text part), and the attachments' names, types and sizes. Reading a message does not mark it read.
+Returns one message by the id `search_emails` or `get_thread` gave: subject, sender, recipients, date, folders, tags, the body as readable text or Markdown (converted with [`langmail`](https://www.npmjs.com/package/langmail), also for HTML-only mail; a message over 10 MB shows only its plain-text part), and the attachments' names, types, sizes and `blobId`s, which `download_attachment` saves to disk and `create_draft` attaches. Reading a message does not mark it read.
 
 **Parameters:**
 
@@ -331,6 +338,44 @@ Lists every message of a message's conversation, oldest first, in every folder, 
 ```json
 {
   "id": "e.1784212345678901234"
+}
+```
+
+### `download_attachment`
+
+Only reads the mailbox. Access level: `read-only`.
+
+Returns a link that saves one attachment to disk, with its filename, media type and size and a `curl -sS -o` command, never the file itself. The file is read from the IMAP server when the link is fetched, byte for byte as the mail carries it; the link works again and again for 24 hours ([Saving and attaching files](#saving-and-attaching-files)). Downloading does not mark the message read.
+
+**Parameters:**
+
+- `emailId` (string, required): The id of the message, from `search_emails` or `get_thread`
+- `blobId` (string, required): The attachment's `blobId`, as `search_emails`, `get_thread` or `get_email` list it for that message
+
+**Example:**
+
+```json
+{
+  "emailId": "e.1784212345678901234",
+  "blobId": "a.WyJlLjE3ODQyMTIzNDU2Nzg5MDEyMzQiLCIyIl0"
+}
+```
+
+### `download_email`
+
+Only reads the mailbox. Access level: `read-only`.
+
+Returns a link that saves a whole message as an `.eml` file: its source exactly as the IMAP server stores it, every header and attachment included, served as `message/rfc822`. The file is named after the subject (quotes, slashes and control characters replaced by `_`, at most 200 bytes), or after the id when there is none. The link works for 24 hours. Downloading does not mark the message read.
+
+**Parameters:**
+
+- `emailId` (string, required): The id of the message, from `search_emails` or `get_thread`
+
+**Example:**
+
+```json
+{
+  "emailId": "e.1784212345678901234"
 }
 ```
 
@@ -427,7 +472,7 @@ Composes a new message, a reply or a forward and saves it in your Drafts folder,
 - `subject` (string, optional): up to 500 characters; defaults to `Re: <original subject>` for a reply and `Fwd: <original subject>` for a forward
 - `text` (string, optional): plain-text body, up to 100,000 characters
 - `html` (string, optional): HTML body, up to 100,000 characters, saved as an alternative to `text`
-- `attachments` (array, optional): up to 10 files of `{ filename, content, mimeType? }`, with `content` the file's bytes in base64, 25 MB between them. `mimeType` is guessed from the filename when left out.
+- `attachments` (array, optional): up to 10 files of `{ filename, blobId?, content?, mimeType? }`, each with either `blobId` or `content`. `blobId` attaches a file already in the mailbox, as `search_emails`, `get_thread` or `get_email` list it, or a file uploaded with `upload_attachments`; `content` is a file's bytes in base64, 25 MB between the `content` entries. `mimeType` is guessed from the filename when left out.
 - `inReplyTo` (string, optional): the id of the message to reply to, from `search_emails` or `get_thread`. The recipients (its Reply-To or sender, or for a message you sent, whom it went to), the subject and the `In-Reply-To` and `References` headers come from the original, so the draft sits in its conversation, and the original is quoted below your text.
 - `replyAll` (boolean, optional): with `inReplyTo`, also copies everyone the original was addressed to, except `IMAP_USERNAME`. Cannot be combined with `to`, `cc` or `bcc`.
 - `quoteOriginal` (boolean, optional): with `inReplyTo`, quotes the original. On by default, unless `to`, `cc` or `bcc` name someone who was not on the original; the result then says the quote was left off.
@@ -505,7 +550,7 @@ On a reply staged with `inReplyTo`, `text` and `html` are the new part only: the
 - `subject` (string, optional): replaces the subject
 - `text`, `html` (string, optional): replace the body; on a reply, only the new part
 - `quoteOriginal` (boolean, optional): with `text` or `html` on a reply, `false` drops the quote and `true` quotes the original, also on a reply without one
-- `attachments` (array, optional): replaces every attached file, each with `filename`, base64 `content` and an optional `mimeType`; `[]` removes them all. Left out, the files stay. Images shown inside the HTML body stay either way.
+- `attachments` (array, optional): replaces every attached file, each with `filename`, either `blobId` or base64 `content` as `create_draft` takes them, and an optional `mimeType`; `[]` removes them all. Left out, the files stay. Images shown inside the HTML body stay either way.
 
 **Example:**
 
@@ -517,6 +562,24 @@ On a reply staged with `inReplyTo`, `text` and `html` are the new part only: the
 ```
 
 The result says the draft is still unsent, names its `draftId`, and lists the sender, recipients, subject, threading, a preview of the body and the attachments, as `get_draft` does.
+
+### `upload_attachments`
+
+Changes the mailbox. Access level: `no-send`.
+
+Returns one single-use upload link per file on the agent's disk, with a `curl -sS -T` command, so a file goes into a draft without its bytes passing through the conversation. The upload answers with JSON carrying a `blobId`, which `create_draft` and `update_draft` take in `attachments` like a mailbox attachment's, within 60 minutes. Each link takes one file of up to 25 MB and works for 15 minutes ([Saving and attaching files](#saving-and-attaching-files)). An upload link answers `404 not_found` once used or expired, `413 too_large` over 25 MB, and `400 empty` or `400 incomplete` for no bytes or a cut-off upload.
+
+**Parameters:**
+
+- `files` (array, required): 1 to 10 files of `{ filename, mimeType?, sizeBytes? }`. `filename` is the name the recipient sees; `mimeType` is guessed from it when left out. A file whose `sizeBytes` is over 25 MB gets no link, and the others still do.
+
+**Example:**
+
+```json
+{
+  "files": [{ "filename": "Bescheid-2025.pdf", "sizeBytes": 2579206 }]
+}
+```
 
 ### `delete_draft`
 

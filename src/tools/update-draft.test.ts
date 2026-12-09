@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { simpleParser } from "mailparser"
 import type { McpServer } from "@modelcontextprotocol/server"
 
+import type { Links } from "../links.js"
 import { createDraft } from "./create-draft.js"
 import { fakeClient, type FakeFolder } from "./fake-imap.js"
 import { getDraft } from "./get-draft.js"
@@ -153,7 +154,7 @@ afterEach(() => {
 })
 
 describe("update_draft", () => {
-  test("registers as an account-destructive tool named update_draft, without blobId", () => {
+  test("registers as an account-destructive tool named update_draft", () => {
     const server = { registerTool: vi.fn() }
     registerUpdateDraft(fakeClient([]).imap, server as unknown as McpServer)
     expect(server.registerTool).toHaveBeenCalledWith(
@@ -177,7 +178,7 @@ describe("update_draft", () => {
         "to",
       ].sort(),
     )
-    expect(JSON.stringify(updateDraftShape.attachments)).not.toContain("blobId")
+    expect(JSON.stringify(updateDraftShape.attachments)).toContain("blobId")
   })
 
   test("changes the field given, keeps the rest, and leaves one copy under the same draftId", async () => {
@@ -410,6 +411,31 @@ describe("update_draft", () => {
     await updateDraft(t.imap, { draftId, attachments: [] })
     mail = await t.only()
     expect(mail.attachments).toEqual([])
+  })
+
+  test("attaches an uploaded file by its blobId", async () => {
+    const t = setup()
+    const draftId = await t.stage({
+      to: ["nadia@example.org"],
+      subject: "Menu",
+      text: "Attached.",
+    })
+    const scan = Buffer.from([0, 1, 2, 250, 255])
+    const links = {
+      uploaded: vi.fn(async () => scan),
+    } as unknown as Links
+    const result = await updateDraft(
+      t.imap,
+      {
+        draftId,
+        attachments: [{ blobId: "up.scan", filename: "menu.pdf" }],
+      },
+      links,
+    )
+    expect(result.isError).toBeUndefined()
+    const mail = await t.only()
+    expect(mail.attachments.map((a) => a.filename)).toEqual(["menu.pdf"])
+    expect(mail.attachments[0].content.equals(scan)).toBe(true)
   })
 
   test("a reply to a forwarded message stays a reply", async () => {

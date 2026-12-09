@@ -1,7 +1,8 @@
 // create_draft: stages a new message, a reply or a forward in the Drafts
 // folder, shaped like langmail-mcp's create_draft. The differences are in the
-// description: attachments come only as base64 `content` (IMAP has no blob to
-// point at), `from` takes any address, and nothing here sends the draft.
+// description: `from` takes any address, and nothing here sends the draft.
+// An attachment's `blobId` names a part of a message in the mailbox or a file
+// sent to upload_attachments; its bytes are read when the draft is staged.
 
 import { randomUUID } from "node:crypto"
 import type { ImapFlow } from "imapflow"
@@ -17,8 +18,10 @@ import MailComposer, {
 import { z } from "zod"
 import { McpServer } from "@modelcontextprotocol/server"
 
+import { isUploadBlobId, type Links } from "../links.js"
 import {
   ACCOUNT_WRITE,
+  decodeAttachmentBlobId,
   decodeMessageId,
   errorMessage,
   errorResult,
@@ -56,12 +59,30 @@ const addressList = (field: string) =>
       `${field}: each a bare address (person@example.com) or "Name <person@example.com>". Up to ${MAX_RECIPIENTS}.`,
     )
 
-/** One file to attach, by its bytes: IMAP has no blob to point at. */
+/** One file to attach, by its blobId or by its bytes. */
 export const attachmentSchema = z.object({
-  filename: z.string().min(1).describe("The name the recipient sees."),
+  blobId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Attach a file already in the mailbox, by the blobId search_emails, get_thread or get_email lists, " +
+        "or a local file uploaded with upload_attachments, by the blobId its upload returned. Nothing passes " +
+        "through the conversation. Give either blobId or content, not both.",
+    ),
+  filename: z
+    .string()
+    .min(1)
+    .describe(
+      "The name the recipient sees. With blobId, pass the filename listed beside it.",
+    ),
   content: z
     .string()
-    .describe("The file's raw bytes, base64-encoded (not a data: URL)."),
+    .optional()
+    .describe(
+      "The file's raw bytes, base64-encoded (not a data: URL), for a small file you generated. " +
+        "For a file on disk use upload_attachments and pass the blobId it returns instead.",
+    ),
   mimeType: z
     .string()
     .optional()
@@ -104,7 +125,7 @@ export const createDraftShape = {
     .max(MAX_ATTACHMENTS)
     .optional()
     .describe(
-      `Files to attach, up to ${MAX_ATTACHMENTS}, by base64 content: at most 25 MB between them. A forward carries the original's files by itself.`,
+      `Files to attach, up to ${MAX_ATTACHMENTS}. Each entry names its file either by \`blobId\` (already in the mailbox, or uploaded with upload_attachments) or by base64 \`content\`; the \`content\` entries may come to at most 25 MB between them. There is no file path. A forward carries the original's files by itself.`,
     ),
   forwardOf: z
     .string()
@@ -157,7 +178,7 @@ export const createDraftDescription = (canSend: boolean) =>
     ? "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review it, then send it from their mail app or have it sent with send_draft. When the user has already asked for a reply or forward to be sent, use reply_to_message or forward_message. "
     : "Use it whenever the user wants an email written, answered or passed on; the draft waits for the user to review, edit and send from their mail app, and this server never sends mail. ") +
   "For a reply, the recipients, the Re: subject and the In-Reply-To/References headers come from the original, so the draft lands in the same conversation in every mail client, and the original is quoted below the new text. " +
-  "A forward carries the original's body and files. Files of your own go in attachments as base64 content; there is no file path. " +
+  "A forward carries the original's body and files. Attach a file already in the mailbox by the blobId get_email lists, and a file on disk by uploading it with upload_attachments and passing the blobId it returns; base64 content suits only a small file you generated. There is no file path. " +
   "If you may have staged this draft in an earlier session, check list_drafts first and edit that one with update_draft instead of staging another. " +
   "Returns the draftId, which get_draft and update_draft take, the sender, recipients, subject and a preview of the body. " +
   "Find the message to reply to or forward with search_emails or get_thread, and read it with get_email."
@@ -282,14 +303,40 @@ const prefixed = (prefix: string, pattern: RegExp, subject?: string) => {
   return pattern.test(s) ? s : `${prefix} ${s}`.trim()
 }
 
-/** The base64 attachments, decoded, or an error naming the bad one. */
+/** An attachment entry: its bytes, or the blobId they are read from. */
+export type PendingAttachment =
+  | MailComposerAttachment
+  | { blobId: string; filename: string; contentType?: string }
+
+/**
+ * The attachments with their base64 content decoded and their blobIds kept
+ * for resolveAttachments, or an error naming the bad entry.
+ */
 export function decodeAttachments(
   attachments: CreateDraftArgs["attachments"],
   nothing = NOTHING_STAGED,
-): MailComposerAttachment[] | ToolResult {
-  const decoded: MailComposerAttachment[] = []
+): PendingAttachment[] | ToolResult {
+  const decoded: PendingAttachment[] = []
   let total = 0
-  for (const a of attachments ?? []) {
+  for (const [index, a] of (attachments ?? []).entries()) {
+    const contentType = a.mimeType ? { contentType: a.mimeType } : {}
+    if (a.blobId !== undefined && a.content !== undefined) {
+      return errorResult(
+        `"${a.filename}" gives both \`blobId\` and \`content\`, so it is ambiguous which file was meant. ${nothing} Pass one of them.`,
+      )
+    }
+    if (a.blobId !== undefined) {
+      decoded.push({ blobId: a.blobId, filename: a.filename, ...contentType })
+      continue
+    }
+    if (a.content === undefined) {
+      return errorResult(
+        `Attachment ${index + 1} names no file. ${nothing} Give it either \`blobId\` (for a file already in the mailbox — ` +
+          "the blobId that search_emails or get_email listed) or `content` (base64 bytes). A file path is not " +
+          "accepted: this server cannot read your filesystem, so upload the file with upload_attachments " +
+          "and pass the `blobId` it returns.",
+      )
+    }
     const clean = a.content.replace(/\s/g, "")
     if (!/^[A-Za-z0-9+/_-]*={0,2}$/.test(clean) || clean.length % 4 === 1) {
       return errorResult(
@@ -303,18 +350,70 @@ export function decodeAttachments(
       )
     }
     total += content.length
-    decoded.push({
-      filename: a.filename,
-      content,
-      ...(a.mimeType ? { contentType: a.mimeType } : {}),
-    })
+    decoded.push({ filename: a.filename, content, ...contentType })
   }
   if (total > MAX_CONTENT_BYTES) {
     return errorResult(
-      `These attachments come to more than the 25 MB of new files a message can carry. ${nothing} Link to the large file instead.`,
+      `These attachments come to more than the 25 MB of new files a message can carry. ${nothing} Attach a file already in the mailbox by \`blobId\`, upload a local one with upload_attachments, or link to the large one.`,
     )
   }
   return decoded
+}
+
+/** The bytes a mailbox attachment's blobId names, or undefined when gone. */
+async function attachmentBytes(
+  client: ImapFlow,
+  blobId: string,
+): Promise<Buffer | undefined> {
+  const blob = decodeAttachmentBlobId(blobId)
+  const ref = blob && decodeMessageId(blob.messageId)
+  if (!blob || !ref) return undefined
+  const located = await locateMessage(client, ref)
+  if (!located) return undefined
+  await client.mailboxOpen(located.path, { readOnly: true })
+  const { content } = await client.download(String(located.uid), blob.part, {
+    uid: true,
+    decodeText: false,
+  })
+  if (!content) return undefined
+  const chunks: Buffer[] = []
+  for await (const chunk of content) chunks.push(Buffer.from(chunk))
+  return Buffer.concat(chunks)
+}
+
+/**
+ * Reads the bytes of every blobId entry: an upload from the links' temp
+ * folder, a mailbox attachment from its message. Call it before opening the
+ * Drafts folder, since it selects the message's folder.
+ */
+export async function resolveAttachments(
+  client: ImapFlow,
+  pending: PendingAttachment[],
+  links: Links | undefined,
+  nothing = NOTHING_STAGED,
+): Promise<MailComposerAttachment[] | ToolResult> {
+  const resolved: MailComposerAttachment[] = []
+  for (const entry of pending) {
+    if (!("blobId" in entry)) {
+      resolved.push(entry)
+      continue
+    }
+    const content = isUploadBlobId(entry.blobId)
+      ? await links?.uploaded(entry.blobId)
+      : await attachmentBytes(client, entry.blobId)
+    if (!content) {
+      return errorResult(
+        `The blobId of ${entry.filename} names no file: ${entry.blobId}. ${nothing} An upload is kept 60 minutes ` +
+          "and only until the server restarts, and a mailbox attachment's blobId stops working once its message is " +
+          "deleted or, on a server without stable message ids, moved. Upload the file again with upload_attachments, " +
+          "or find the attachment again with get_email.",
+      )
+    }
+    const { blobId, ...rest } = entry
+    void blobId
+    resolved.push({ ...rest, content })
+  }
+  return resolved
 }
 
 /**
@@ -396,6 +495,8 @@ export interface Staged {
 /** How a refusal ends; reply_to_message and forward_message say "Nothing was sent.". */
 export interface StageOptions {
   canSend?: boolean
+  /** Where files sent to upload_attachments are read from. */
+  links?: Links
   nothing?: string
   /** What the refusals call the message: "reply" or "forward". */
   noun?: string
@@ -406,8 +507,9 @@ export async function createDraft(
   imap: Imap,
   args: CreateDraftArgs,
   canSend = false,
+  links?: Links,
 ): Promise<ToolResult> {
-  const staged = await stageDraft(imap, args, { canSend })
+  const staged = await stageDraft(imap, args, { canSend, links })
   return isError(staged) ? staged : textResult(staged.text)
 }
 
@@ -417,6 +519,7 @@ export async function stageDraft(
   args: CreateDraftArgs,
   {
     canSend = false,
+    links,
     nothing = NOTHING_STAGED,
     noun = "message",
   }: StageOptions = {},
@@ -474,14 +577,21 @@ export async function stageDraft(
     )
   }
 
-  const attachments = decodeAttachments(args.attachments)
-  if (isError(attachments)) return attachments
+  const pending = decodeAttachments(args.attachments)
+  if (isError(pending)) return pending
 
   const own = process.env.IMAP_USERNAME?.includes("@")
     ? [process.env.IMAP_USERNAME]
     : []
 
   return imap(async (client) => {
+    const attachments = await resolveAttachments(
+      client,
+      pending,
+      links,
+      nothing,
+    )
+    if (isError(attachments)) return attachments
     let to = recipients.to ?? []
     let cc = recipients.cc ?? []
     const bcc = recipients.bcc ?? []
@@ -656,6 +766,7 @@ export function registerCreateDraft(
   imap: Imap,
   server: McpServer,
   canSend = false,
+  links?: Links,
 ) {
   // Answers by idempotencyKey, kept while the server runs.
   const answered = new Map<string, { at: number; result: ToolResult }>()
@@ -675,7 +786,7 @@ export function registerCreateDraft(
       const key = args.idempotencyKey
       const earlier = key === undefined ? undefined : answered.get(key)
       if (earlier) return earlier.result
-      const result = await createDraft(imap, args, canSend)
+      const result = await createDraft(imap, args, canSend, links)
       if (key !== undefined && !result.isError) {
         answered.set(key, { at: now, result })
       }

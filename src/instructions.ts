@@ -13,7 +13,7 @@ const INTRO =
   "These tools reach the user’s own mailbox on their IMAP server. Every tool acts on that one account."
 
 const MAIL =
-  "- Mail: search_emails finds messages (read: false finds everything not read yet, in every folder; todo: true finds the to-do list; each hit names its folders). A hit in Junk is mail the server filtered as spam. Read one with get_email or a whole conversation with get_thread. Transactional mail is titled after what it is about (a ticket after its route, an invoice after its vendor), so search for those words with a date window. list_drafts lists the drafts waiting in the Drafts folder, and get_draft reads one back as it will be sent, Bcc included."
+  "- Mail: search_emails finds messages (read: false finds everything not read yet, in every folder; todo: true finds the to-do list; each hit names its folders). A hit in Junk is mail the server filtered as spam. Read one with get_email or a whole conversation with get_thread. Transactional mail is titled after what it is about (a ticket after its route, an invoice after its vendor), so search for those words with a date window. list_drafts lists the drafts waiting in the Drafts folder, and get_draft reads one back as it will be sent, Bcc included. download_attachment saves an attachment, and download_email a whole message as an .eml file, to disk through a link, so the file never passes through the conversation."
 
 const FILING =
   "- Filing: archive_emails takes mail out of the Inbox, Junk and Trash and keeps it; trash_emails moves it to Trash, where it stays recoverable; move_emails files it into a named folder."
@@ -21,6 +21,7 @@ const FILING =
 const WRITING = [
   "Writing mail:",
   "- create_draft stages a new message, a reply (inReplyTo) or a forward (forwardOf) in the Drafts folder for the user to review and send themselves.",
+  "- upload_attachments takes files from disk for a draft: each upload returns a blobId that create_draft and update_draft attach, as they attach a mailbox attachment by the blobId get_email lists.",
   "- update_draft edits a staged draft in place, keeping its draftId; delete_draft deletes a draft for good; neither touches sent or received mail.",
   "",
 ]
@@ -28,6 +29,7 @@ const WRITING = [
 const WRITING_AND_SENDING = [
   "Writing mail:",
   "- create_draft stages a new message, a reply (inReplyTo) or a forward (forwardOf) in the Drafts folder for the user to review.",
+  "- upload_attachments takes files from disk for a draft: each upload returns a blobId that create_draft and update_draft attach, as they attach a mailbox attachment by the blobId get_email lists.",
   "- update_draft edits a staged draft in place, keeping its draftId; delete_draft deletes a draft for good; neither touches sent or received mail.",
   "- send_draft sends a draft from the Drafts folder by its draftId, one create_draft staged or one the user wrote in their mail app, once the user has approved it.",
   "- reply_to_message and forward_message compose and send a reply or forward in one call, when the user has already asked for exactly that to be sent.",

@@ -73,6 +73,28 @@
           "isSecret": false
         },
         {
+          "name": "MCP_HOST",
+          "description": "Where the listener for the download and upload links binds",
+          "isRequired": false,
+          "format": "string",
+          "default": "127.0.0.1",
+          "isSecret": false
+        },
+        {
+          "name": "MCP_PORT",
+          "description": "Port of the listener for the download and upload links; a free port when unset",
+          "isRequired": false,
+          "format": "number",
+          "isSecret": false
+        },
+        {
+          "name": "MCP_PUBLIC_URL",
+          "description": "Base URL the download and upload links are minted under; defaults to http://<host>:<port>",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        },
+        {
           "name": "SMTP_HOST",
           "description": "Hostname of the SMTP server (e.g. smtp.example.com); set, it turns on send_draft",
           "isRequired": false,
