@@ -1,3 +1,10 @@
+# [4.8.0](https://github.com/langmail/imap-mcp/compare/v4.7.0...v4.8.0) (2026-12-09)
+
+
+### Features
+
+* **preview_email:** show an email rendered inline in the conversation ([#130](https://github.com/langmail/imap-mcp/issues/130)) ([647b1ca](https://github.com/langmail/imap-mcp/commit/647b1ca759d590eb9acc0bd09cb47a1d718f7ee7)), closes [#51](https://github.com/langmail/imap-mcp/issues/51)
+
 # [4.7.0](https://github.com/langmail/imap-mcp/compare/v4.6.0...v4.7.0) (2026-12-09)
 
 
