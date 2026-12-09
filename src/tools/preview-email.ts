@@ -37,8 +37,15 @@ import {
 } from "./imap.js"
 
 // A larger HTML part is no ticket or invoice: it falls back to the text.
-// Measured on the part as stored, transfer encoding included.
 const MAX_HTML_PART_BYTES = 2_000_000
+
+/** A part's size once decoded: base64 stores 3 bytes in 4. */
+const decodedSize = (node: MessageStructureObject) =>
+  node.size === undefined
+    ? Infinity
+    : node.encoding?.toLowerCase() === "base64"
+      ? Math.floor((node.size * 3) / 4)
+      : node.size
 
 export const previewEmailShape = {
   id: z
@@ -104,7 +111,7 @@ async function htmlOf(
       node.disposition?.toLowerCase() !== "attachment",
   )
   // An unknown size counts as too large.
-  if (!part || (part.size ?? Infinity) > MAX_HTML_PART_BYTES) return null
+  if (!part || decodedSize(part) > MAX_HTML_PART_BYTES) return null
   try {
     // imapflow decodes the transfer encoding and the charset.
     const { content } = await client.download(

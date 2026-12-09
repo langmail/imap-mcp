@@ -191,6 +191,26 @@ describe("preview_email", () => {
     }
   })
 
+  test("measures a base64 HTML part by its decoded size", async () => {
+    const message = {
+      ...ticket,
+      bodyStructure: {
+        type: "text/html",
+        part: "1",
+        encoding: "base64",
+        size: 2_600_000,
+      },
+      parts: { "1": HTML },
+    }
+    const { imap } = fakeClient(folders(message))
+    const result = await previewEmail(
+      imap,
+      fakeLinks() as unknown as Links,
+      "e.m1",
+    )
+    expect(html(result).renderSource).toBe("html")
+  })
+
   test("shows (no text body) when the message has no body at all", async () => {
     const { imap } = fakeClient(
       folders({

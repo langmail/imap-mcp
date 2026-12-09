@@ -82,6 +82,7 @@ const NON_PUBLIC_RANGES: ReadonlyArray<
   ["::ffff:0:0:0", 96, "ipv6"], // SIIT, embeds an IPv4 address
   ["64:ff9b::", 96, "ipv6"], // NAT64, embeds an IPv4 address
   ["64:ff9b:1::", 48, "ipv6"], // local-use NAT64
+  ["2001::", 32, "ipv6"], // Teredo, embeds an IPv4 address
   ["2002::", 16, "ipv6"], // 6to4, embeds an IPv4 address
   ["fc00::", 7, "ipv6"], // unique local
   ["fec0::", 10, "ipv6"], // deprecated site-local

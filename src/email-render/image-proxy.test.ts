@@ -65,6 +65,7 @@ describe("isPublicAddress", () => {
       "fe80::1",
       "::ffff:10.0.0.1",
       "64:ff9b::a9fe:a9fe",
+      "2001:0:4136:e378:8000:63bf:3fff:fdd2",
       "cdn.example.com",
       "",
     ]) {
