@@ -42,6 +42,7 @@ export const TOOL_ACCESS: Record<string, AccessLevel> = {
   list_drafts: "read-only",
   mark_emails: "no-send",
   move_emails: "no-send",
+  preview_email: "read-only",
   reply_to_message: "everything",
   search_emails: "read-only",
   send_draft: "everything",

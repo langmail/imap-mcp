@@ -24,6 +24,7 @@ import { registerForwardMessage } from "./tools/forward-message.js"
 import { registerDownloadAttachment } from "./tools/download-attachment.js"
 import { registerDownloadEmail } from "./tools/download-email.js"
 import { registerUploadAttachments } from "./tools/upload-attachments.js"
+import { registerPreviewEmail } from "./tools/preview-email.js"
 
 function registeredTools(withSend = false): string[] {
   const names: string[] = []
@@ -38,6 +39,7 @@ function registeredTools(withSend = false): string[] {
   registerDeleteDraft(imap, server)
   registerSearchEmails(imap, server)
   registerGetEmail(imap, server)
+  registerPreviewEmail(imap, undefined, server)
   registerGetThread(imap, server)
   registerMarkEmails(imap, server)
   registerArchiveEmails(imap, server)

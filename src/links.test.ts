@@ -147,6 +147,35 @@ describe("download links", () => {
   })
 })
 
+describe("preview links", () => {
+  test("mint image proxy links only for proxyable URLs, and part links that serve the part", async () => {
+    const { links } = start()
+    const preview = await links.preview()
+    expect(preview.base).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+    expect(preview.image("https://cdn.example.com/logo.png")).toMatch(
+      /^http:\/\/127\.0\.0\.1:\d+\/image-proxy\/[\w-]{43}$/,
+    )
+    expect(preview.image("http://cdn.example.com/logo.png")).toBeNull()
+    expect(preview.image("https://192.168.1.1/x.png")).toBeNull()
+    const part = preview.part({
+      messageId: "e.m1",
+      part: "2",
+      name: "qr.png",
+      type: "image/png",
+    })
+    const res = await fetch(part)
+    expect(res.status).toBe(200)
+    expect(res.headers.get("content-type")).toBe("image/png")
+  })
+
+  test("answer 404 for an unknown image token", async () => {
+    const { links } = start()
+    const { base } = await links.preview()
+    expect((await fetch(`${base}/image-proxy/nope`)).status).toBe(404)
+    expect((await fetch(`${base}/image-proxy/`)).status).toBe(404)
+  })
+})
+
 describe("upload links", () => {
   test("take one file and answer with the blobId it is kept under for an hour", async () => {
     const { links, clock } = start()
