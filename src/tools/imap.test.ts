@@ -1,5 +1,7 @@
-import { describe, expect, test } from "vitest"
+import type { ImapFlow } from "imapflow"
+import { afterEach, describe, expect, test, vi } from "vitest"
 import { fakeClient } from "./fake-imap.js"
+import { IDLE_RECONNECT_MS, sharedConnection } from "./imap.js"
 
 describe("sharedConnection", () => {
   test("connects on the first call and reuses the connection after", async () => {
@@ -65,5 +67,67 @@ describe("sharedConnection", () => {
     await call
     expect(client.logout).toHaveBeenCalledOnce()
     expect(client.usable).toBe(false)
+  })
+
+  describe("after the connection sat idle", () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    // Two connections in turn: the first goes silently dead after its
+    // first call (still usable, never answers), the second works.
+    const twoConnections = () => {
+      const old = fakeClient([{ path: "INBOX", messages: [] }]).client
+      const fresh = fakeClient([{ path: "INBOX", messages: [] }]).client
+      const createClient = vi
+        .fn<() => ImapFlow>()
+        .mockReturnValueOnce(old as unknown as ImapFlow)
+        .mockReturnValueOnce(fresh as unknown as ImapFlow)
+      return { old, fresh, createClient, imap: sharedConnection(createClient) }
+    }
+
+    test("a call after the threshold runs on a fresh connection, nothing on the old one", async () => {
+      vi.useFakeTimers()
+      const { old, fresh, createClient, imap } = twoConnections()
+      await imap((c) => c.list())
+      old.list.mockImplementation(() => new Promise(() => {}))
+
+      vi.advanceTimersByTime(IDLE_RECONNECT_MS + 1)
+      const folders = await imap((c) => c.list())
+
+      expect(folders.map((f) => f.path)).toEqual(["INBOX"])
+      expect(createClient).toHaveBeenCalledTimes(2)
+      expect(old.list).toHaveBeenCalledOnce()
+      expect(fresh.list).toHaveBeenCalledOnce()
+      // Dropped without a LOGOUT round trip on a socket that may be dead.
+      expect(old.close).toHaveBeenCalled()
+      expect(old.logout).not.toHaveBeenCalled()
+    })
+
+    test("calls within the threshold keep sharing one connection", async () => {
+      vi.useFakeTimers()
+      const { createClient, imap } = twoConnections()
+      for (let i = 0; i < 5; i++) {
+        await imap((c) => c.list())
+        vi.advanceTimersByTime(IDLE_RECONNECT_MS)
+      }
+
+      expect(createClient).toHaveBeenCalledOnce()
+    })
+
+    test("a command that fails is reported, never sent again", async () => {
+      vi.useFakeTimers()
+      const { old, fresh, imap } = twoConnections()
+      await imap(async () => {})
+      vi.advanceTimersByTime(IDLE_RECONNECT_MS + 1)
+      fresh.append.mockRejectedValueOnce(new Error("ECONNRESET"))
+
+      await expect(imap((c) => c.append("Drafts", "draft"))).rejects.toThrow(
+        "ECONNRESET",
+      )
+
+      expect(old.append).not.toHaveBeenCalled()
+      expect(fresh.append).toHaveBeenCalledOnce()
+    })
   })
 })
