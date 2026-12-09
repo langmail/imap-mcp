@@ -8,6 +8,9 @@
 //                                     source, read from IMAP when fetched.
 //   PUT /attachments/uploads/<token>  one file, kept in a temp folder for an
 //                                     hour under the blobId the answer names.
+//   GET /image-proxy/<token>          a remote image in a message
+//                                     preview_email rendered, fetched by this
+//                                     server (src/email-render/image-proxy.ts).
 
 import { randomBytes } from "node:crypto"
 import { mkdtempSync, rmSync } from "node:fs"
@@ -22,6 +25,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pipeline } from "node:stream/promises"
 
+import {
+  createImageProxy,
+  createImageProxyStore,
+  isProxyableImageUrl,
+} from "./email-render/image-proxy.js"
 import { decodeMessageId, locateMessage, type Imap } from "./tools/imap.js"
 
 /** How long a download link works: langmail-mcp's TICKET_TTL_HOURS. */
@@ -97,9 +105,21 @@ export interface Download {
   type: string
 }
 
+/** Synchronous minting for preview_email's sanitizer, once the listener listens. */
+export interface PreviewLinks {
+  /** The base URL every link starts with. */
+  base: string
+  /** An image proxy URL for a remote image, or null when it may not be proxied. */
+  image(url: string): string | null
+  /** A download URL for an inline part, as `download` mints one. */
+  part(file: Download): string
+}
+
 export interface Links {
   /** A download URL, valid DOWNLOAD_TTL_HOURS and reusable. */
   download(file: Download): Promise<string>
+  /** The minting preview_email needs, once the listener listens. */
+  preview(): Promise<PreviewLinks>
   /** A single-use upload URL, valid UPLOAD_TTL_MINUTES. */
   upload(
     filename: string,
@@ -193,6 +213,8 @@ export function startLinks(
     { filename: string; type: string; expiresAt: number }
   >()
   const files = new Map<string, { path: string; expiresAt: number }>()
+  const images = createImageProxyStore(now)
+  const imageProxy = createImageProxy(images)
   const dir = mkdtempSync(join(tmpdir(), "imap-mcp-uploads-"))
 
   const sweep = () => {
@@ -289,6 +311,13 @@ export function startLinks(
   const server = createServer((req, res) => {
     const path = (req.url ?? "/").split("?")[0]
     const respond = async () => {
+      if (path.startsWith("/image-proxy/")) {
+        const imageToken = path.slice("/image-proxy/".length)
+        if (req.method !== "GET" || !imageToken || imageToken.includes("/")) {
+          return notFound(res)
+        }
+        return imageProxy(imageToken, res)
+      }
       const uploadToken = path.startsWith("/attachments/uploads/")
         ? path.slice("/attachments/uploads/".length)
         : undefined
@@ -335,16 +364,30 @@ export function startLinks(
   const removeDir = () => rmSync(dir, { recursive: true, force: true })
   process.once("exit", removeDir)
 
+  const mintDownload = (base: string, file: Download) => {
+    sweep()
+    const t = token(32)
+    downloads.set(t, {
+      ...file,
+      expiresAt: now() + DOWNLOAD_TTL_HOURS * HOUR,
+    })
+    return `${base}/attachments/${t}`
+  }
+
   return {
     async download(file) {
+      return mintDownload(await listening, file)
+    },
+    async preview() {
       const base = await listening
-      sweep()
-      const t = token(32)
-      downloads.set(t, {
-        ...file,
-        expiresAt: now() + DOWNLOAD_TTL_HOURS * HOUR,
-      })
-      return `${base}/attachments/${t}`
+      return {
+        base,
+        image: (url) =>
+          isProxyableImageUrl(url)
+            ? `${base}/image-proxy/${images.mint(url)}`
+            : null,
+        part: (file) => mintDownload(base, file),
+      }
     },
     async upload(filename, type) {
       const base = await listening

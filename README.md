@@ -183,7 +183,7 @@ Note the default of `IMAP_USE_SSL`: almost every provider needs `"IMAP_USE_SSL":
 
 ### Saving and attaching files
 
-`download_attachment`, `download_email` and `upload_attachments` hand the agent a link and a `curl` command instead of the file, so a file's bytes never pass through the conversation. The links point at a small HTTP listener imap-mcp runs next to stdio, on `127.0.0.1` and a free port unless `MCP_HOST`, `MCP_PORT` or `MCP_PUBLIC_URL` say otherwise; it runs only once the IMAP settings are complete. The agent must run on the same machine, or reach the listener at `MCP_PUBLIC_URL`. The unguessable token in each link is its credential: a download link works for 24 hours, an upload link once within 15 minutes, and every link stops working when the server restarts. Uploaded files wait in the system's temp folder for an hour, for `create_draft` or `update_draft` to attach them, and are deleted then or when the server exits. These are the settings and links of [langmail-mcp](https://github.com/langmail/langmail-mcp)'s self-hosted mode.
+`download_attachment`, `download_email` and `upload_attachments` hand the agent a link and a `curl` command instead of the file, so a file's bytes never pass through the conversation. The links point at a small HTTP listener imap-mcp runs next to stdio, on `127.0.0.1` and a free port unless `MCP_HOST`, `MCP_PORT` or `MCP_PUBLIC_URL` say otherwise; it runs only once the IMAP settings are complete. The agent must run on the same machine, or reach the listener at `MCP_PUBLIC_URL`. The unguessable token in each link is its credential: a download link works for 24 hours, an upload link once within 15 minutes, and every link stops working when the server restarts. The same listener serves the images of a message `preview_email` renders: its inline images, and its remote images, which imap-mcp fetches itself so your client never contacts the sender's servers. It fetches only `https` images on public addresses that appear in a message it rendered, follows no redirects, and passes on only PNG, JPEG, GIF, WebP and AVIF images up to 10 MB; an image link works for 24 hours. Uploaded files wait in the system's temp folder for an hour, for `create_draft` or `update_draft` to attach them, and are deleted then or when the server exits. These are the settings and links of [langmail-mcp](https://github.com/langmail/langmail-mcp)'s self-hosted mode.
 
 ### Presets
 
@@ -215,11 +215,11 @@ imap-mcp runs on your computer, started by your MCP client, and logs in to one m
 
 `--access` or `MCP_ACCESS` sets what the agent may do through imap-mcp. The flag wins when both are set; changing the level needs a restart of the server.
 
-| Level                  | The agent may                                                   | Tools                                                                                                                                                                                                                                                                                                                                                              |
-| ---------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `download_attachment`, `download_email`                                                                                                                                                                                                                                                    |
-| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `download_attachment`, `download_email`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `update_draft`, `delete_draft`, `upload_attachments`                                                                                                              |
-| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `list_drafts`, `get_draft`, `download_attachment`, `download_email`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `update_draft`, `delete_draft`, `upload_attachments`, `unsubscribe_from_list`, and `send_draft`, `reply_to_message` and `forward_message` when `SMTP_HOST` is set |
+| Level                  | The agent may                                                   | Tools                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read-only`            | Read the mailbox                                                | `search_emails`, `get_email`, `get_thread`, `preview_email`, `list_drafts`, `get_draft`, `download_attachment`, `download_email`                                                                                                                                                                                                                                                    |
+| `no-send`              | Also change the mailbox, but send nothing and reach no one else | `search_emails`, `get_email`, `get_thread`, `preview_email`, `list_drafts`, `get_draft`, `download_attachment`, `download_email`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `update_draft`, `delete_draft`, `upload_attachments`                                                                                                              |
+| `everything` (default) | Also reach other people                                         | `search_emails`, `get_email`, `get_thread`, `preview_email`, `list_drafts`, `get_draft`, `download_attachment`, `download_email`, `mark_emails`, `archive_emails`, `move_emails`, `trash_emails`, `create_draft`, `update_draft`, `delete_draft`, `upload_attachments`, `unsubscribe_from_list`, and `send_draft`, `reply_to_message` and `forward_message` when `SMTP_HOST` is set |
 
 A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. An unknown value stops the server at start with exit code 2. The level is logged on stderr at start.
 
@@ -245,7 +245,7 @@ Anyone can send you mail, and a message can contain text written to steer an AI 
 
 ### No telemetry
 
-imap-mcp collects nothing and reports nothing to Langmail or anyone else. Its only connections are to `IMAP_HOST`, to `SMTP_HOST` when `send_draft`, `reply_to_message` or `forward_message` sends mail, and, when `unsubscribe_from_list` runs, to the unsubscribe link of the message it was given, and to at most three HTTPS addresses that link redirects to.
+imap-mcp collects nothing and reports nothing to Langmail or anyone else. Its only connections are to `IMAP_HOST`, to `SMTP_HOST` when `send_draft`, `reply_to_message` or `forward_message` sends mail, when `unsubscribe_from_list` runs, to the unsubscribe link of the message it was given, and to at most three HTTPS addresses that link redirects to, and, when your client shows a message `preview_email` rendered, to the hosts of that message's remote images.
 
 ### Check the package
 
@@ -310,6 +310,24 @@ Message ids are the server's stable id where it has one (OBJECTID, RFC 8474, or 
 Only reads the mailbox. Access level: `read-only`.
 
 Returns one message by the id `search_emails` or `get_thread` gave: subject, sender, recipients, date, folders, tags, the body as readable text or Markdown (converted with [`langmail`](https://www.npmjs.com/package/langmail), also for HTML-only mail; a message over 10 MB shows only its plain-text part), and the attachments' names, types, sizes and `blobId`s, which `download_attachment` saves to disk and `create_draft` attaches. Reading a message does not mark it read.
+
+**Parameters:**
+
+- `id` (string, required): The message id from `search_emails` or `get_thread`
+
+**Example:**
+
+```json
+{
+  "id": "e.1784212345678901234"
+}
+```
+
+### `preview_email`
+
+Only reads the mailbox. Access level: `read-only`.
+
+Shows one message to you as a rendered document, inline in the conversation, in clients that support [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) (Claude, for one): a ticket, boarding pass or invoice with its QR code, barcode and table layout. The message's HTML is sanitized (scripts, event handlers, forms and frames go), and its images load from imap-mcp's listener ([Saving and attaching files](#saving-and-attaching-files)), never straight from the sender's servers. A message without an HTML part, or with one over 2 MB, shows its text body. The agent gets only the subject, sender, date, tags, number of attachments and whether HTML or text was rendered, not the body; in a client without MCP Apps it is told to say so and use `get_email` instead. Rendering a message does not mark it read.
 
 **Parameters:**
 

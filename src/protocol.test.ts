@@ -72,6 +72,7 @@ const ALL_TOOLS = [
   "list_drafts",
   "mark_emails",
   "move_emails",
+  "preview_email",
   "search_emails",
   "trash_emails",
   "unsubscribe_from_list",
@@ -123,6 +124,7 @@ describe("protocol revision 2026-07-28", () => {
       "get_email",
       "get_thread",
       "list_drafts",
+      "preview_email",
       "search_emails",
     ])
     const result = await client.callTool({
@@ -176,6 +178,7 @@ describe.each(["2025-11-25", "2025-06-18"])("protocol revision %s", (rev) => {
       "get_email",
       "get_thread",
       "list_drafts",
+      "preview_email",
       "search_emails",
     ])
     const call = await session.request("tools/call", {

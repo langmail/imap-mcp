@@ -14,6 +14,7 @@ import {
   smtpOptions,
   startLine,
 } from "./config.js"
+import { registerEmailViewerResource } from "./email-render/viewer-resource.js"
 import { buildInstructions } from "./instructions.js"
 import { type Links, parseLinkSettings, startLinks } from "./links.js"
 import { pqcWarning } from "./pqc.js"
@@ -30,6 +31,7 @@ import { registerGetThread } from "./tools/get-thread.js"
 import { registerListDrafts } from "./tools/list-drafts.js"
 import { registerMarkEmails } from "./tools/mark-emails.js"
 import { registerMoveEmails } from "./tools/move-emails.js"
+import { registerPreviewEmail } from "./tools/preview-email.js"
 import { registerReplyToMessage } from "./tools/reply-to-message.js"
 import { registerSearchEmails } from "./tools/search-emails.js"
 import { registerSendDraft, type Smtp } from "./tools/send-draft.js"
@@ -67,6 +69,8 @@ export function createServer(
   registerDeleteDraft(imap, server)
   registerSearchEmails(imap, server)
   registerGetEmail(imap, server)
+  registerPreviewEmail(imap, links, server)
+  registerEmailViewerResource(server, links)
   registerGetThread(imap, server)
   registerDownloadAttachment(imap, links, server)
   registerDownloadEmail(imap, links, server)

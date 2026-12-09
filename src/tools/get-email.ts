@@ -92,6 +92,28 @@ async function plainTextBody(
   return Buffer.concat(chunks).toString("utf8").trim() || null
 }
 
+/**
+ * The body as get_email shows it: cleaned through langmail, or the first
+ * text/plain part of a message over 10 MB; null without either. `msg` is
+ * fetched with uid, size and bodyStructure, in a folder opened read-only.
+ */
+export async function readableBody(
+  client: ImapFlow,
+  msg: FetchMessageObject,
+): Promise<string | null> {
+  let body: string | null = null
+  if (msg.size !== undefined && msg.size <= MAX_RAW_MESSAGE_BYTES) {
+    // BODY.PEEK[] in a folder opened read-only: \Seen stays as it was.
+    const raw = await client.fetchOne(
+      String(msg.uid),
+      { source: true },
+      { uid: true },
+    )
+    body = cleanedBody(raw ? raw.source : undefined)
+  }
+  return body ?? (await plainTextBody(client, msg))
+}
+
 export async function getEmail(imap: Imap, id: string): Promise<ToolResult> {
   const ref = decodeMessageId(id)
   if (!ref) {
@@ -130,17 +152,7 @@ export async function getEmail(imap: Imap, id: string): Promise<ToolResult> {
     const tags = messageTags(msg.flags)
     if (tags.length > 0) header.push(`Tags: ${tags.join(", ")}`)
 
-    let body: string | null = null
-    if (msg.size !== undefined && msg.size <= MAX_RAW_MESSAGE_BYTES) {
-      // BODY.PEEK[] in a folder opened read-only: \Seen stays as it was.
-      const raw = await client.fetchOne(
-        String(located.uid),
-        { source: true },
-        { uid: true },
-      )
-      body = cleanedBody(raw ? raw.source : undefined)
-    }
-    body ??= await plainTextBody(client, msg)
+    const body = await readableBody(client, msg)
 
     const attachments = attachmentsOf(msg.bodyStructure, id)
     const attachmentSection =

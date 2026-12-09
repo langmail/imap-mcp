@@ -15,6 +15,7 @@ const fakeLinks = () => ({
     expiresAt: Date.UTC(2026, 9, 26, 9, 15),
   })),
   uploaded: vi.fn(async () => undefined),
+  preview: vi.fn(),
   close: vi.fn(async () => {}),
 })
 
