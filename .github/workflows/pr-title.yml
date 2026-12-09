@@ -1,0 +1,25 @@
+name: PR title
+on:
+  pull_request:
+    branches: [ main ]
+    types: [ opened, edited, reopened, synchronize ]
+
+permissions:
+  contents: read
+
+jobs:
+  commitlint:
+    # A squash merge puts the pull request's title on main, where
+    # semantic-release reads it, and no local commit-msg hook sees it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # engines.node, so this workflow adds no Node pin to move on upgrades
+          node-version-file: package.json
+      - run: npm ci
+      - name: Check the title is a conventional commit
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "$TITLE" | npx --no -- commitlint

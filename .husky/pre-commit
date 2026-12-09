@@ -1,1 +1,9 @@
+# A missing gitleaks must not fail the hook: that pushes contributors to
+# --no-verify, which skips every other check too. CI scans pull requests
+# with gitleaks either way.
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --verbose --no-banner
+else
+  echo "gitleaks is not installed, skipping the local secret scan (CI still runs it). Install: https://github.com/gitleaks/gitleaks#installing"
+fi
 npx lint-staged
