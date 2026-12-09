@@ -1,3 +1,10 @@
+# [4.7.0](https://github.com/langmail/imap-mcp/compare/v4.6.0...v4.7.0) (2026-12-09)
+
+
+### Features
+
+* save attachments and messages to disk and attach files from disk ([#127](https://github.com/langmail/imap-mcp/issues/127)) ([cf0c6ae](https://github.com/langmail/imap-mcp/commit/cf0c6ae6d1ef8f1a1829490775520eeb8d5d45c0)), closes [#48](https://github.com/langmail/imap-mcp/issues/48)
+
 # [4.6.0](https://github.com/langmail/imap-mcp/compare/v4.5.0...v4.6.0) (2026-12-09)
 
 
