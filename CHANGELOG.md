@@ -1,3 +1,15 @@
+# [4.6.0](https://github.com/langmail/imap-mcp/compare/v4.5.0...v4.6.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* **imap:** open a fresh connection after the shared one sat idle ([#125](https://github.com/langmail/imap-mcp/issues/125)) ([7daecd9](https://github.com/langmail/imap-mcp/commit/7daecd95fd952276ae56bc46a4d952d69381a2a3)), closes [#95](https://github.com/langmail/imap-mcp/issues/95)
+
+
+### Features
+
+* **update_draft:** edit a staged draft in place ([#122](https://github.com/langmail/imap-mcp/issues/122)) ([5a510ea](https://github.com/langmail/imap-mcp/commit/5a510ea8eef66ea16a355fa3d2e0e9372028180d)), closes [#59](https://github.com/langmail/imap-mcp/issues/59)
+
 # [4.5.0](https://github.com/langmail/imap-mcp/compare/v4.4.0...v4.5.0) (2026-12-08)
 
 
