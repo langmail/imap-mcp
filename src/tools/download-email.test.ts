@@ -106,6 +106,8 @@ describe("download_email", () => {
   test("cleans the filename and caps it at 200 bytes", () => {
     expect(emlFilename(`Re: a/b "c" 'd'`, "e.m1")).toBe("Re: a_b _c_ _d_.eml")
     expect(emlFilename("", "e.m1")).toBe("e.m1.eml")
+    // curl reads `-o -` as stdout.
+    expect(emlFilename("- -", "e.m1")).toBe("e.m1.eml")
     expect(emlFilename("請".repeat(100), "e.m1")).toBe(`${"請".repeat(66)}.eml`)
   })
 })

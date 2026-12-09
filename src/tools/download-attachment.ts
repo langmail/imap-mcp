@@ -7,7 +7,12 @@ import { z } from "zod"
 import { McpServer } from "@modelcontextprotocol/server"
 
 import { DOWNLOAD_TTL_HOURS, type Links } from "../links.js"
-import { LOCAL_LINK_NOTE, notSetUp, shellSafeFilename } from "./files.js"
+import {
+  capUtf8,
+  LOCAL_LINK_NOTE,
+  notSetUp,
+  shellSafeFilename,
+} from "./files.js"
 import {
   attachmentsOf,
   decodeMessageId,
@@ -85,7 +90,7 @@ export async function downloadAttachment(
       `Download URL (expires in ${DOWNLOAD_TTL_HOURS} hours):\n` +
       `${url}\n\n` +
       "Save it straight to a file, e.g.:\n" +
-      `  curl -sS -o '${shellSafeFilename(name, "attachment")}' '${url}'\n` +
+      `  curl -sS -o '${capUtf8(shellSafeFilename(name, "attachment"), 200)}' '${url}'\n` +
       "Do not fetch this URL into the conversation — the file may be large.",
   )
 }

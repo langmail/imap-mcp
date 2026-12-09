@@ -80,6 +80,7 @@ export const UPLOAD_ATTACHMENTS_DESCRIPTION =
   `${MAX_FILES} files per call; a file over ${MAX_MB} MB is named and skipped while the rest get ` +
   "URLs. Each URL takes one file and expires after " +
   `${UPLOAD_TTL_MINUTES} minutes. The URLs are credentials: never echo them to the user. ` +
+  "Unlike langmail-mcp's, an upload is kept by this server, not the mail server, so its blobId also stops working when the server restarts. " +
   LOCAL_LINK_NOTE
 
 export async function uploadAttachments(

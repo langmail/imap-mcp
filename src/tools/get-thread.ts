@@ -188,7 +188,7 @@ export async function getThread(imap: Imap, id: string): Promise<ToolResult> {
 export const GET_THREAD_DESCRIPTION =
   "List every message in the same thread as a given message id, oldest-first, " +
   "with id, subject, sender, date, folders (Inbox, Archive, Sent, Drafts, Junk, Trash, or the name of any other folder), " +
-  'tags, flags (unread, starred; a message without "unread" has been read) and the attachments\' names, types and sizes; ' +
+  'tags, flags (unread, starred; a message without "unread" has been read) and the attachments\' names, types, sizes and blobIds, which download_attachment takes; ' +
   'the message asked about is marked "← requested". ' +
   "The thread spans every folder, so the user's own replies in Sent are included. " +
   "It is the server's thread id where the server has one (THREADID, RFC 8474, or Gmail), otherwise every message " +

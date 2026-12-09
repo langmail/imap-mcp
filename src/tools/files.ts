@@ -12,7 +12,7 @@ import { errorResult, type ToolResult } from "./imap.js"
  * at this server's own listener, by default on the user's machine.
  */
 export const LOCAL_LINK_NOTE =
-  "Unlike langmail-mcp, the URL is http://127.0.0.1 on the machine this server runs on (or MCP_PUBLIC_URL when the user set one), not HTTPS, and stops working when the server restarts."
+  "Unlike langmail-mcp's, the URL is http://127.0.0.1 on the machine this server runs on (or MCP_PUBLIC_URL when the user set one), not HTTPS."
 
 /** The tool error while the IMAP settings are incomplete and no link is served. */
 export const notSetUp = (): ToolResult =>
@@ -20,13 +20,18 @@ export const notSetUp = (): ToolResult =>
 
 // Characters that could break out of a single-quoted curl example or steer
 // the write path: quotes (typographic single quotes too), backslashes, path
-// separators, controls and format characters. langmail-mcp's
-// shellSafeFilename.
+// separators, controls and format characters. Adapted from langmail-mcp's
+// shellSafeFilename; here a leading "-" goes as well, since curl reads
+// `-o -` as stdout and would print the file into the conversation.
 const SHELL_UNSAFE = /[\p{Cc}\p{Cf}'‘’‚‛"\\/]/gu
 
 /** A name from an email, safe inside a curl command; `fallback` when empty. */
 export const shellSafeFilename = (name: string, fallback: string): string =>
-  name.replace(SHELL_UNSAFE, "_").trim().replace(/^\.+/, "").trim() || fallback
+  name
+    .replace(SHELL_UNSAFE, "_")
+    .trim()
+    .replace(/^[\s.-]+/, "")
+    .trim() || fallback
 
 const utf8 = new TextEncoder()
 

@@ -424,7 +424,8 @@ export const SEARCH_EMAILS_DESCRIPTION =
   '"20 of 213") — multi-term queries list messages matching every term first, then partial ' +
   "matches ranked by how many terms they hold; otherwise newest-first — with id, subject, sender, date, " +
   "folders (Inbox, Archive, Sent, Drafts, Junk, Trash, or the name of any other folder), tags, flags (unread, " +
-  'starred; a hit without "unread" has been read) and the attachments\' names, types and sizes. ' +
+  'starred; a hit without "unread" has been read) and the attachments\' names, types, sizes and blobIds. ' +
+  "Call download_attachment directly with a hit's id and an attachment's blobId to save the file to disk. " +
   "Hits carry no body snippet: use get_email with a hit's id for the body and recipients. " +
   "The id stays valid when the message moves to another folder only on servers with a stable message id " +
   "(OBJECTID or Gmail); elsewhere it changes on a move, so search again to find the message. " +
