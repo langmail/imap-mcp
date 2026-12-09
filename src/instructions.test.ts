@@ -21,6 +21,9 @@ import { sharedConnection } from "./tools/imap.js"
 import { registerSendDraft } from "./tools/send-draft.js"
 import { registerReplyToMessage } from "./tools/reply-to-message.js"
 import { registerForwardMessage } from "./tools/forward-message.js"
+import { registerDownloadAttachment } from "./tools/download-attachment.js"
+import { registerDownloadEmail } from "./tools/download-email.js"
+import { registerUploadAttachments } from "./tools/upload-attachments.js"
 
 function registeredTools(withSend = false): string[] {
   const names: string[] = []
@@ -41,6 +44,9 @@ function registeredTools(withSend = false): string[] {
   registerMoveEmails(imap, server)
   registerTrashEmails(imap, server)
   registerUnsubscribeFromList(imap, server)
+  registerDownloadAttachment(imap, undefined, server)
+  registerDownloadEmail(imap, undefined, server)
+  registerUploadAttachments(undefined, server)
   if (withSend) {
     const smtp = { verify: async () => true, sendMail: async () => ({}) }
     registerSendDraft(imap, smtp, server)

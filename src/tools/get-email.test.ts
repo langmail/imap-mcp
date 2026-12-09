@@ -103,7 +103,7 @@ describe("get_email", () => {
     expect(out).toContain("42 EUR")
     expect(out).not.toContain("<html>")
     expect(out).toMatch(
-      /\n\nAttachments \(1\):\n1\. invoice\.pdf — application\/pdf, 2\.0 KB$/,
+      /\n\nAttachments \(1\):\n1\. invoice\.pdf — application\/pdf, 2\.0 KB — blobId: a\.WyJlLm0xIiwiMiJd$/,
     )
     // Opened read-only, so \Seen never changes
     expect(

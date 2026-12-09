@@ -64,6 +64,8 @@ const ALL_TOOLS = [
   "archive_emails",
   "create_draft",
   "delete_draft",
+  "download_attachment",
+  "download_email",
   "get_draft",
   "get_email",
   "get_thread",
@@ -74,6 +76,7 @@ const ALL_TOOLS = [
   "trash_emails",
   "unsubscribe_from_list",
   "update_draft",
+  "upload_attachments",
 ]
 
 describe("protocol revision 2026-07-28", () => {
@@ -114,6 +117,8 @@ describe("protocol revision 2026-07-28", () => {
     await client.connect(serve("read-only"))
     const { tools } = await client.listTools()
     expect(tools.map((t) => t.name).sort()).toEqual([
+      "download_attachment",
+      "download_email",
       "get_draft",
       "get_email",
       "get_thread",
@@ -165,6 +170,8 @@ describe.each(["2025-11-25", "2025-06-18"])("protocol revision %s", (rev) => {
     const list = await session.request("tools/list")
     const tools = list.result?.tools as { name: string }[]
     expect(tools.map((t) => t.name).sort()).toEqual([
+      "download_attachment",
+      "download_email",
       "get_draft",
       "get_email",
       "get_thread",

@@ -1,5 +1,6 @@
 // update_draft: edits a staged draft in place. Shaped like langmail-mcp's
-// update_draft, without blobId: files come only as base64 `content`.
+// update_draft. An attachment comes by `blobId` or as base64 `content`, as
+// create_draft takes it.
 //
 // IMAP cannot change a stored message, so an edit appends the new version to
 // Drafts and only then expunges the old one. The new version carries the
@@ -22,9 +23,12 @@ import MailComposer, {
 import { z } from "zod"
 import { McpServer } from "@modelcontextprotocol/server"
 
+import type { Links } from "../links.js"
+
 import {
   attachmentSchema,
   decodeAttachments,
+  resolveAttachments,
   FORWARD_TITLE,
   isError,
   parseRecipients,
@@ -121,7 +125,8 @@ export const updateDraftShape = {
     .max(MAX_ATTACHMENTS)
     .optional()
     .describe(
-      `Files to attach, up to ${MAX_ATTACHMENTS}, by base64 content: at most 25 MB between them. Omit to keep ` +
+      `Files to attach, up to ${MAX_ATTACHMENTS}, each by \`blobId\` (already in the mailbox, or uploaded with ` +
+        "upload_attachments) or by base64 `content` (at most 25 MB between them), as create_draft takes them. Omit to keep " +
         "the files already attached; pass an empty array to remove them all. Supplying the field replaces " +
         "the whole list, and the files already attached cannot be read back, so pass every file the draft " +
         "should carry. Images shown inside the HTML body stay.",
@@ -532,19 +537,24 @@ const revisionFlags = (staged: Set<string>, draftId: string) => [
 export async function updateDraft(
   imap: Imap,
   args: UpdateDraftArgs,
+  links?: Links,
 ): Promise<ToolResult> {
   const refused = argumentRefusal(args)
   if (refused) return refused
   const nothing = unchanged(args.draftId)
   const recipients = parseRecipients(args, nothing)
   if (isError(recipients)) return recipients
-  const files =
+  const pending =
     args.attachments === undefined
       ? undefined
       : decodeAttachments(args.attachments, nothing)
-  if (files && isError(files)) return files
+  if (pending && isError(pending)) return pending
 
   return imap(async (client) => {
+    // Before Drafts is opened: a mailbox attachment selects its own folder.
+    const files =
+      pending && (await resolveAttachments(client, pending, links, nothing))
+    if (files && isError(files)) return files
     const folder = await openDraftsFolder(client)
     if (!folder) {
       return errorResult(
@@ -724,7 +734,11 @@ export async function updateDraft(
   })
 }
 
-export function registerUpdateDraft(imap: Imap, server: McpServer) {
+export function registerUpdateDraft(
+  imap: Imap,
+  server: McpServer,
+  links?: Links,
+) {
   server.registerTool(
     "update_draft",
     {
@@ -733,6 +747,6 @@ export function registerUpdateDraft(imap: Imap, server: McpServer) {
       inputSchema: z.object(updateDraftShape),
       annotations: ACCOUNT_DESTRUCTIVE,
     },
-    async (args) => updateDraft(imap, args),
+    async (args) => updateDraft(imap, args, links),
   )
 }

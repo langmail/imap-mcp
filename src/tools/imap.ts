@@ -403,15 +403,53 @@ export interface Attachment {
   type: string
   size: number
   inline: boolean
+  /** The MIME part number, "1" for a message that is one part. */
+  part?: string
+  /** The handle download_attachment and create_draft take, when listed. */
+  blobId?: string
 }
 
-/** The attachment parts of a message's BODYSTRUCTURE. */
-export function attachmentsOf(node?: MessageStructureObject): Attachment[] {
+/**
+ * A mailbox attachment's blobId: the message id and the part number, so it
+ * names the file without any server state, like the `u.` message ids.
+ */
+export const attachmentBlobId = (messageId: string, part: string): string =>
+  `a.${Buffer.from(JSON.stringify([messageId, part])).toString("base64url")}`
+
+export function decodeAttachmentBlobId(
+  blobId: string,
+): { messageId: string; part: string } | undefined {
+  if (!blobId.startsWith("a.")) return undefined
+  try {
+    const [messageId, part] = JSON.parse(
+      Buffer.from(blobId.slice(2), "base64url").toString("utf8"),
+    ) as unknown[]
+    if (
+      typeof messageId === "string" &&
+      typeof part === "string" &&
+      /^\d+(\.\d+)*$/.test(part)
+    ) {
+      return { messageId, part }
+    }
+  } catch {
+    // falls through to "not a blobId"
+  }
+  return undefined
+}
+
+/**
+ * The attachment parts of a message's BODYSTRUCTURE; with `messageId`, each
+ * carries its blobId.
+ */
+export function attachmentsOf(
+  node?: MessageStructureObject,
+  messageId?: string,
+): Attachment[] {
   if (!node) return []
   // A forwarded message is one attachment, not the parts inside it.
   const forwarded = node.type.toLowerCase() === "message/rfc822"
   if (node.childNodes?.length && !forwarded) {
-    return node.childNodes.flatMap(attachmentsOf)
+    return node.childNodes.flatMap((child) => attachmentsOf(child, messageId))
   }
   const name =
     node.dispositionParameters?.filename ?? node.parameters?.name ?? undefined
@@ -421,6 +459,7 @@ export function attachmentsOf(node?: MessageStructureObject): Attachment[] {
     disposition === "attachment" ||
     (name !== undefined && !node.type.toLowerCase().startsWith("text/"))
   if (!isAttachment) return []
+  const part = node.part ?? "1"
   return [
     {
       name: name ?? "(unnamed)",
@@ -428,6 +467,8 @@ export function attachmentsOf(node?: MessageStructureObject): Attachment[] {
       size: node.size ?? 0,
       // Referenced from the HTML body by Content-ID: logos, signatures.
       inline: disposition === "inline" && Boolean(node.id),
+      part,
+      ...(messageId ? { blobId: attachmentBlobId(messageId, part) } : {}),
     },
   ]
 }
@@ -439,7 +480,11 @@ export const formatSize = (bytes: number): string => {
 }
 
 export const formatAttachmentLine = (idx: number, a: Attachment): string =>
-  `${idx}. ${[`${a.name} — ${a.type}, ${formatSize(a.size)}`, ...(a.inline ? ["inline"] : [])].join(" — ")}`
+  `${idx}. ${[
+    `${a.name} — ${a.type}, ${formatSize(a.size)}`,
+    ...(a.inline ? ["inline"] : []),
+    ...(a.blobId ? [`blobId: ${a.blobId}`] : []),
+  ].join(" — ")}`
 
 // Attachments listed per hit; get_email lists them all.
 const LIST_ATTACHMENT_LIMIT = 5
@@ -493,7 +538,7 @@ export async function renderHits(
       if (tags.length > 0) out.push(`   tags: ${tags.join(", ")}`)
       const flags = messageFlags(msg.flags)
       if (flags.length > 0) out.push(`   flags: ${flags.join(", ")}`)
-      const attachments = attachmentsOf(msg.bodyStructure).filter(
+      const attachments = attachmentsOf(msg.bodyStructure, hit.id).filter(
         (a) => !a.inline,
       )
       if (attachments.length > 0) {

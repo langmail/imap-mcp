@@ -75,6 +75,12 @@ vi.mock("./pqc.js", () => ({
   pqcWarning: vi.fn(),
 }))
 
+const links = { close: vi.fn() }
+vi.mock("./links.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./links.js")>()),
+  startLinks: vi.fn(() => links),
+}))
+
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerListDrafts } from "./tools/list-drafts.js"
 import { registerGetDraft } from "./tools/get-draft.js"
@@ -93,6 +99,7 @@ import { registerReplyToMessage } from "./tools/reply-to-message.js"
 import { registerForwardMessage } from "./tools/forward-message.js"
 import { buildInstructions } from "./instructions.js"
 import { pqcWarning } from "./pqc.js"
+import { startLinks } from "./links.js"
 
 describe("main", () => {
   const argv = process.argv
@@ -184,11 +191,7 @@ describe("main", () => {
       registerListDrafts,
       registerGetDraft,
     ]) {
-      expect(register).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.anything(),
-        false,
-      )
+      expect(vi.mocked(register).mock.calls[0][2]).toBe(false)
     }
 
     vi.clearAllMocks()
@@ -203,11 +206,7 @@ describe("main", () => {
       registerListDrafts,
       registerGetDraft,
     ]) {
-      expect(register).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.anything(),
-        true,
-      )
+      expect(vi.mocked(register).mock.calls[0][2]).toBe(true)
     }
     expect(McpServer).toHaveBeenCalledWith(expect.anything(), {
       instructions: buildInstructions("everything", true),
@@ -285,6 +284,45 @@ describe("main", () => {
       "imap-mcp is not set up: IMAP_HOST and IMAP_PASSWORD are not set",
     )
     expect(ImapFlow).not.toHaveBeenCalled()
+  })
+
+  it("starts the link listener with an account and closes it with stdin", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    process.env.MCP_PORT = "8123"
+    const { main } = await import("./index.js")
+    main()
+    delete process.env.MCP_PORT
+    expect(startLinks).toHaveBeenCalledWith(
+      expect.anything(),
+      { host: "127.0.0.1", port: 8123 },
+      expect.any(Function),
+    )
+    await buildServer()
+    expect(vi.mocked(registerCreateDraft).mock.calls[0][3]).toBe(links)
+    process.stdin.emit("end")
+    expect(links.close).toHaveBeenCalledOnce()
+  })
+
+  it("starts no link listener without an account", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    delete process.env.IMAP_HOST
+    const { main } = await import("./index.js")
+    main()
+    expect(startLinks).not.toHaveBeenCalled()
+  })
+
+  it("stops with exit code 2 on an invalid MCP_PORT", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("exit")
+    })
+    process.env.MCP_PORT = "eighty"
+    const { main } = await import("./index.js")
+    expect(() => main()).toThrow("exit")
+    delete process.env.MCP_PORT
+    expect(stderr).toHaveBeenCalledWith(
+      'imap-mcp cannot start: MCP_PORT: "eighty" is not a port number from 0 to 65535',
+    )
   })
 
   it("takes the --access flag over MCP_ACCESS", async () => {

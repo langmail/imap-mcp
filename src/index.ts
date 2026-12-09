@@ -15,11 +15,14 @@ import {
   startLine,
 } from "./config.js"
 import { buildInstructions } from "./instructions.js"
+import { type Links, parseLinkSettings, startLinks } from "./links.js"
 import { pqcWarning } from "./pqc.js"
 import { type Imap, sharedConnection } from "./tools/imap.js"
 import { registerArchiveEmails } from "./tools/archive-emails.js"
 import { registerCreateDraft } from "./tools/create-draft.js"
 import { registerDeleteDraft } from "./tools/delete-draft.js"
+import { registerDownloadAttachment } from "./tools/download-attachment.js"
+import { registerDownloadEmail } from "./tools/download-email.js"
 import { registerForwardMessage } from "./tools/forward-message.js"
 import { registerGetDraft } from "./tools/get-draft.js"
 import { registerGetEmail } from "./tools/get-email.js"
@@ -33,16 +36,19 @@ import { registerSendDraft, type Smtp } from "./tools/send-draft.js"
 import { registerTrashEmails } from "./tools/trash-emails.js"
 import { registerUnsubscribeFromList } from "./tools/unsubscribe-from-list.js"
 import { registerUpdateDraft } from "./tools/update-draft.js"
+import { registerUploadAttachments } from "./tools/upload-attachments.js"
 
 /**
  * Builds the server with the tools `level` allows, all running on `imap`.
  * send_draft, reply_to_message and forward_message exist only with an SMTP
- * server to send through.
+ * server to send through. Without `links` (no account set up), the file
+ * tools answer with the setup error.
  */
 export function createServer(
   level: AccessLevel,
   imap: Imap,
   smtp?: Smtp,
+  links?: Links,
 ): McpServer {
   const canSend = smtp !== undefined && level === "everything"
   const server = new McpServer(
@@ -54,14 +60,17 @@ export function createServer(
   )
   restrictToAccess(server, level)
 
-  registerCreateDraft(imap, server, canSend)
+  registerCreateDraft(imap, server, canSend, links)
   registerListDrafts(imap, server, canSend)
   registerGetDraft(imap, server, canSend)
-  registerUpdateDraft(imap, server)
+  registerUpdateDraft(imap, server, links)
   registerDeleteDraft(imap, server)
   registerSearchEmails(imap, server)
   registerGetEmail(imap, server)
   registerGetThread(imap, server)
+  registerDownloadAttachment(imap, links, server)
+  registerDownloadEmail(imap, links, server)
+  registerUploadAttachments(links, server)
   registerMarkEmails(imap, server)
   registerArchiveEmails(imap, server)
   registerMoveEmails(imap, server)
@@ -86,23 +95,44 @@ export function main() {
     console.error(access.message)
     process.exit(2)
   }
+  const linkSettings = parseLinkSettings(process.env)
+  if (!linkSettings.ok) {
+    console.error(linkSettings.message)
+    process.exit(2)
+  }
   const missing = missingSettings(process.env)
   // One IMAP connection for every tool call, shared by every server
   // serveStdio builds, and logged out once the client closes stdin, so the
   // open socket does not keep the process running.
   const imap = sharedConnection(clientFactory(process.env))
-  process.stdin.on("end", () => void imap.close())
+  // The listener the file tools' links point at, as langmail-mcp runs one
+  // next to stdio: only with an account, since no tool mints a link without.
+  const links = missing.length
+    ? undefined
+    : startLinks(imap, linkSettings.settings, (error) => {
+        console.error(
+          `imap-mcp cannot start: cannot listen on ${linkSettings.settings.host}:${linkSettings.settings.port} (MCP_HOST, MCP_PORT) for attachment links: ${error.message}`,
+        )
+        process.exit(1)
+      })
+  process.stdin.on("end", () => {
+    void imap.close()
+    void links?.close()
+  })
   const smtpSettings = smtpOptions(process.env)
   const transport = smtpSettings && nodemailer.createTransport(smtpSettings)
   const smtp: Smtp | undefined = transport && {
     verify: () => transport.verify(),
     sendMail: (mail) => transport.sendMail(mail),
   }
-  const handle = serveStdio(() => createServer(access.level, imap, smtp), {
-    // serveStdio reports errors only here: a server that fails to build or a
-    // rejected message would otherwise leave no trace.
-    onerror: (error) => console.error(error),
-  })
+  const handle = serveStdio(
+    () => createServer(access.level, imap, smtp, links),
+    {
+      // serveStdio reports errors only here: a server that fails to build or a
+      // rejected message would otherwise leave no trace.
+      onerror: (error) => console.error(error),
+    },
+  )
   // stdout is the MCP transport, so the log goes to stderr.
   console.error(startLine(access.level, missing))
   const warning = pqcWarning()

@@ -142,7 +142,7 @@ export async function getEmail(imap: Imap, id: string): Promise<ToolResult> {
     }
     body ??= await plainTextBody(client, msg)
 
-    const attachments = attachmentsOf(msg.bodyStructure)
+    const attachments = attachmentsOf(msg.bodyStructure, id)
     const attachmentSection =
       attachments.length > 0
         ? `\n\nAttachments (${attachments.length}):\n${attachments.map((a, i) => formatAttachmentLine(i + 1, a)).join("\n")}`
@@ -159,9 +159,11 @@ export const GET_EMAIL_DESCRIPTION =
   "formatted it (HTML newsletters and invoices come back as clean " +
   "markdown, not raw HTML); a message over 10 MB shows only its plain-text part, if it has one. Use the id returned by search_emails or get_thread; on servers without a stable " +
   "message id (OBJECTID or Gmail) the id changes when the message moves to another folder, so " +
-  "search again if it is not found. Attachments are listed after the body with filename, media type " +
-  'and size; parts marked "inline" are images referenced by the HTML body (logos, ' +
-  "signatures) rather than genuine documents. Attachment contents are never returned here. " +
+  "search again if it is not found. Attachments are listed after the body with filename, media type, " +
+  'size and blobId; parts marked "inline" are images referenced by the HTML body (logos, ' +
+  "signatures) rather than genuine documents. Attachment contents are never returned here: " +
+  "save one to disk with download_attachment (emailId and blobId), or attach it to a draft by its blobId; " +
+  "for the message's raw source as an .eml file use download_email. " +
   "This tool never shows bcc; to read a staged draft with its bcc, use get_draft with the draftId from list_drafts. Fetching a message does not mark it read. " +
   SAFETY_LINE
 

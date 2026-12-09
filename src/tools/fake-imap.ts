@@ -37,7 +37,7 @@ export interface FakeMessage {
   /** The raw header block a `headers` fetch returns, instead of References. */
   headers?: string
   /** Decoded body parts by part number, for download; else `text`. */
-  parts?: Record<string, string>
+  parts?: Record<string, string | Buffer>
 }
 
 export interface FakeFolder {
@@ -354,7 +354,12 @@ export function fakeClient(
         return {
           meta: {},
           content: (async function* () {
-            yield Buffer.from((part && m.parts?.[part]) ?? m.text ?? "")
+            // Without a part, the whole message source, as imapflow gives it.
+            yield Buffer.from(
+              part
+                ? (m.parts?.[part] ?? m.text ?? "")
+                : (m.source ?? m.text ?? ""),
+            )
           })(),
         }
       },
