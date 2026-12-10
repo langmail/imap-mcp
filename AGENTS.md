@@ -10,12 +10,12 @@ MCP server exposing IMAP operations as tools for AI assistants.
 
 ## Layout
 
-- `src/index.ts`: server entry; wires up `StdioServerTransport` and registers the tools.
+- `src/index.ts`: server entry; serves MCP over stdio and registers the tools.
 - `src/tools/<tool>.ts`: one file per MCP tool, with a `*.test.ts` next to it.
 
 ## Environment
 
-The server reads `IMAP_HOST`, `IMAP_PORT`, `IMAP_USERNAME`, `IMAP_PASSWORD` and `IMAP_USE_SSL` from the environment, or from a `.env` file through `dotenv`.
+The server reads its settings from the environment, or from a `.env` file through `dotenv`; Configuration in `README.md` lists them.
 
 ## Factory
 
