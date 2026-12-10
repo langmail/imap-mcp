@@ -1,3 +1,15 @@
+# [4.9.0](https://github.com/langmail/imap-mcp/compare/v4.8.0...v4.9.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* **preview_email:** route CSS url()s through the image proxy ([#134](https://github.com/langmail/imap-mcp/issues/134)) ([27bcdca](https://github.com/langmail/imap-mcp/commit/27bcdcae8ffc30f7fca533813c83d5353d27504e))
+
+
+### Features
+
+* **drafts:** list a blobId for each file a draft carries ([#133](https://github.com/langmail/imap-mcp/issues/133)) ([9a00b93](https://github.com/langmail/imap-mcp/commit/9a00b93628bf89c5a0ccdffff5b820759e72dbf9)), closes [#128](https://github.com/langmail/imap-mcp/issues/128)
+
 # [4.8.0](https://github.com/langmail/imap-mcp/compare/v4.7.0...v4.8.0) (2026-12-09)
 
 
