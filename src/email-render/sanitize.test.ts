@@ -139,4 +139,142 @@ describe("sanitizeEmailHtml", () => {
     expect(out).not.toContain("<object")
     expect(out).toContain("<p>ok</p>")
   })
+
+  describe("CSS", () => {
+    // The sender's host must never appear unencoded: the proxy URL carries it
+    // only percent-encoded.
+    const SENDER = "https://track.example.com"
+    const proxied = (url: string) =>
+      `url("https://mcp.example.org/image-proxy/tkt2?src=${encodeURIComponent(url)}")`
+
+    test.each([
+      ["background-image: url(https://track.example.com/a.png)"],
+      ['background-image: url("https://track.example.com/a.png")'],
+      ["background:#fff url('https://track.example.com/a.png') no-repeat"],
+      ["list-style-image: URL(https://track.example.com/a.png)"],
+      ['content: url( "https://track.example.com/a.png" )'],
+    ])("routes %s in a style attribute through the proxy", (css) => {
+      const out = sanitizeEmailHtml(
+        `<td style="${css.replaceAll('"', "&quot;")}">x</td>`,
+        resolvers,
+      )
+      expect(out).not.toContain(SENDER)
+      expect(out).toContain(
+        proxied("https://track.example.com/a.png").replaceAll('"', "&quot;"),
+      )
+    })
+
+    test("routes url()s in a style block through the proxy", () => {
+      const out = sanitizeEmailHtml(
+        "<style>.hero{background:url(https://track.example.com/hero.jpg) center}" +
+          "td{background-image:url('https://track.example.com/b.gif')}</style>",
+        resolvers,
+      )
+      expect(out).not.toContain(SENDER)
+      expect(out).toContain(
+        `.hero{background:${proxied("https://track.example.com/hero.jpg")} center}`,
+      )
+      expect(out).toContain(
+        `td{background-image:${proxied("https://track.example.com/b.gif")}}`,
+      )
+    })
+
+    test("resolves cid: URLs and keeps raster data: URIs", () => {
+      const data = "data:image/png;base64,iVBORw0KGgo="
+      const out = sanitizeEmailHtml(
+        `<style>a{background:url(cid:qr@example.org)}b{background:url(${data})}</style>`,
+        resolvers,
+      )
+      expect(out).toContain(
+        'a{background:url("https://mcp.example.org/attachments/tkt1")}',
+      )
+      expect(out).toContain(`b{background:url("${data}")}`)
+    })
+
+    test.each([
+      ["data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="],
+      ["http://track.example.com/a.png"],
+      ['"javascript:alert(1)"'],
+      ["cid:unknown@example.org"],
+      ["//track.example.com/a.png"],
+    ])("removes url(%s), which the resolvers refuse", (url) => {
+      const out = sanitizeEmailHtml(
+        `<style>a{background:url(${url}) red}</style>`,
+        resolvers,
+      )
+      expect(out).toContain("<style>a{background:none red}</style>")
+    })
+
+    test("removes @import rules and @font-face blocks", () => {
+      const out = sanitizeEmailHtml(
+        '<style>@import url("https://fonts.example.com/css");@import "https://track.example.com/x.css" screen;' +
+          "@font-face{font-family:F;src:url(https://fonts.example.com/f.woff2) format('woff2')}" +
+          "p{font-family:F,Arial}</style>",
+        resolvers,
+      )
+      expect(out).toBe("<style>p{font-family:F,Arial}</style>")
+    })
+
+    test("removes image-set() and other functions that take a bare string URL", () => {
+      const out = sanitizeEmailHtml(
+        '<style>a{background-image:-webkit-image-set("https://track.example.com/a.png" 1x, url(https://track.example.com/b.png) 2x)}' +
+          "b{background-image:image('https://track.example.com/c.png')}" +
+          'c{background-image:src("https://track.example.com/d.png")}</style>',
+        resolvers,
+      )
+      expect(out).not.toContain("track.example.com")
+    })
+
+    test.each([
+      ["an escaped letter", "u\\72l(https://track.example.com/a.png)"],
+      ["a hex escape with a space", "\\75 rl(https://track.example.com/a.png)"],
+      [
+        "an escaped letter in the name",
+        "u\\rl(https://track.example.com/a.png)",
+      ],
+      ["a comment in the name", "u/**/rl(https://track.example.com/a.png)"],
+      ["an escaped scheme", "url(https\\3a //track.example.com/a.png)"],
+      ["an escaped quote", 'url("https:\\2f\\2ftrack.example.com/a.png")'],
+      ["an escaped @import", '@\\69mport "https://track.example.com/x.css";'],
+      [
+        "an escaped image-set",
+        'image\\2d set("https://track.example.com/a.png" 1x)',
+      ],
+    ])("leaves no sender URL behind %s", (_, css) => {
+      const out = sanitizeEmailHtml(
+        `<style>a{background:${css}}</style>`,
+        resolvers,
+      )
+      expect(out).not.toMatch(/(?<!%2F)track\.example\.com/u)
+    })
+
+    test("an escaped backslash stays escaped, so it cannot start a new escape", () => {
+      const out = sanitizeEmailHtml(
+        "<style>a{b:u\\5c 72l(x)}</style>",
+        resolvers,
+      )
+      expect(out).toBe("<style>a{b:u\\5c 72l(x)}</style>")
+    })
+
+    test("a decoded </style> cannot close the style block", () => {
+      const out = sanitizeEmailHtml(
+        '<style>a{content:"\\3c/style\\3e<img src=https://track.example.com/a.png>"}</style>',
+        resolvers,
+      )
+      expect(out).not.toContain("<img")
+      expect(out.match(/<\/style>/gu)).toHaveLength(1)
+    })
+
+    test("keeps presentational CSS without URLs as it is", () => {
+      const css =
+        "body{margin:0;font-family:'Helvetica Neue',Arial,sans-serif;color:#333}" +
+        "table.layout td{padding:8px 16px;border-collapse:collapse}" +
+        "@media (max-width:600px){.sm\\:w-full{width:100%!important}}" +
+        '.cn{font-family:"\\5FAE\\8F6F\\96C5\\9ED1"}'
+      const out = sanitizeEmailHtml(`<style>${css}</style>`, resolvers)
+      expect(out).toContain(css.slice(0, css.indexOf(".sm")))
+      expect(out).toContain(".sm\\3a w-full{width:100%!important}")
+      expect(out).toContain('.cn{font-family:"微软雅黑"}')
+    })
+  })
 })
