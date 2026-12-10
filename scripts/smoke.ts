@@ -517,6 +517,11 @@ async function smoke(client: Client, run: string) {
     subject: `Spare ${run}`,
     text: "Never sent.",
   })
+  check(
+    "create_draft",
+    (await mine("Drafts", `Spare ${run}`)).length === 1,
+    "did not stage the second draft in Drafts",
+  )
   await call(client, "delete_draft", {
     draftId: field("create_draft", spare.text, "draftId"),
   })
@@ -552,7 +557,9 @@ async function smoke(client: Client, run: string) {
   const parsedReply = replies[0] && (await simpleParser(replies[0].source))
   check(
     "reply_to_message",
-    parsedReply && parsedReply.inReplyTo === `<report-${run}@example.com>`,
+    replies.length === 1 &&
+      parsedReply &&
+      parsedReply.inReplyTo === `<report-${run}@example.com>`,
     "did not deliver a reply threaded to the report",
     replies[0]?.source.slice(0, 800),
   )
