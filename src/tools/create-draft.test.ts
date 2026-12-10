@@ -176,7 +176,18 @@ describe("create_draft", () => {
     expect(text).toMatch(/^Draft staged in Drafts\. Nothing has been sent/)
     expect(text).toContain("to: Omar Field <omar@example.org>, lee@example.net")
     expect(text).toContain("bcc: boss@example.com")
-    expect(text).toContain("attachments: plan.txt")
+    const blobId = attachmentBlobId(
+      encodeMessageId({
+        kind: "uid",
+        path: "Drafts",
+        uidValidity: "1",
+        uid: 1,
+      }),
+      "2",
+    )
+    expect(text).toContain(
+      `attachments (1):\n  1. plan.txt — text/plain — 6 B — blobId: ${blobId}`,
+    )
     expect(drafts.messages[0].flags).toEqual([
       "\\Draft",
       "\\Seen",

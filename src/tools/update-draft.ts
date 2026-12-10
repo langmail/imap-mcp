@@ -40,6 +40,7 @@ import { elsewhere } from "./delete-draft.js"
 import {
   draftIdKeyword,
   draftIdOf,
+  draftMessageId,
   formatDraft,
   formatMailbox,
   hasTextPart,
@@ -47,6 +48,7 @@ import {
   mailboxesOf,
   openDraftsFolder,
   resolveDraft,
+  showsCid,
   type Mailbox,
 } from "./drafts.js"
 import {
@@ -128,8 +130,8 @@ export const updateDraftShape = {
       `Files to attach, up to ${MAX_ATTACHMENTS}, each by \`blobId\` (already in the mailbox, or uploaded with ` +
         "upload_attachments) or by base64 `content` (at most 25 MB between them), as create_draft takes them. Omit to keep " +
         "the files already attached; pass an empty array to remove them all. Supplying the field replaces " +
-        "the whole list, and the files already attached cannot be read back, so pass every file the draft " +
-        "should carry. Images shown inside the HTML body stay.",
+        "the whole list, so pass every file the draft should carry: to keep a file already attached, pass " +
+        "the blobId get_draft or list_drafts lists for it. Images shown inside the HTML body stay.",
     ),
 }
 
@@ -138,7 +140,9 @@ export type UpdateDraftArgs = z.infer<z.ZodObject<typeof updateDraftShape>>
 export const UPDATE_DRAFT_DESCRIPTION =
   "Edit a staged draft that has not been sent. Omitted fields keep their staged values; an empty " +
   "recipient or `attachments` array clears that field. Files already attached are carried across " +
-  "untouched unless `attachments` is given, in which case the list is replaced wholesale. The " +
+  "untouched unless `attachments` is given, in which case the list is replaced wholesale: to keep a file, " +
+  "pass the blobId get_draft lists for it (a file of another draft is attached the same way). Every edit gives " +
+  "the files new blobIds, and the result lists them. The " +
   "draftId stays the same across edits, so keep using the one create_draft returned. On a reply, " +
   "`text`/`html` is the new part only: the quoted original is kept below it (`quoteOriginal: false` " +
   "drops it, `true` adds one to a bare reply). On a forward staged with create_draft(`forwardOf`), " +
@@ -507,7 +511,7 @@ function stagedFiles(
   html: string | undefined,
   inlineOnly: boolean,
 ): MailComposerAttachment[] {
-  const shown = (cid?: string) => Boolean(cid && html?.includes(`cid:${cid}`))
+  const shown = (cid?: string) => showsCid(html, cid)
   return parsed.attachments
     .filter((a) => !inlineOnly || shown(a.cid))
     .map((a) => ({
@@ -701,12 +705,7 @@ export async function updateDraft(
     const removed = await client
       .messageDelete(String(staged.uid), { uid: true })
       .catch(() => false)
-    const oldId = encodeMessageId({
-      kind: "uid",
-      path: folder.path,
-      uidValidity: folder.uidValidity.toString(),
-      uid: staged.uid,
-    })
+    const oldId = draftMessageId(folder, staged.uid)
     const leftover = removed
       ? []
       : [
@@ -719,8 +718,9 @@ export async function updateDraft(
         ? "Draft updated and still unsent — the draftId is unchanged."
         : `Draft updated and still unsent. Its draftId is ${draftId}; use that from now on.`
     const shown = formatDraft({
-      parsed: await simpleParser(message),
+      parsed: await simpleParser(message, { keepCidLinks: true }),
       hasText: body.text !== undefined || body.html === undefined,
+      ...(newUid > 0 ? { messageId: draftMessageId(folder, newUid) } : {}),
     })
     return textResult(
       [
