@@ -212,7 +212,18 @@ describe("sanitizeEmailHtml", () => {
           "p{font-family:F,Arial}</style>",
         resolvers,
       )
-      expect(out).toBe("<style>p{font-family:F,Arial}</style>")
+      expect(out.replaceAll(" ", "")).toBe(
+        "<style>p{font-family:F,Arial}</style>",
+      )
+    })
+
+    test.each([
+      ['@imp@import;ort "https://track.example.com/x.css";'],
+      ['@imp@font-face{}ort "https://track.example.com/x.css";'],
+      ["@IMP@IMPORT x;ORT 'https://track.example.com/x.css';"],
+    ])("removing a rule does not join %s into a new @import", (css) => {
+      const out = sanitizeEmailHtml(`<style>${css}</style>`, resolvers)
+      expect(out).not.toMatch(/@import/iu)
     })
 
     test("removes image-set() and other functions that take a bare string URL", () => {

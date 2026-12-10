@@ -132,8 +132,10 @@ function rewriteUrl(raw: string, resolvers: EmailHtmlResolvers): string {
 export function rewriteCss(css: string, resolvers: EmailHtmlResolvers): string {
   const normalized = normalizeEscapes(css)
     .replace(/\/\*[\s\S]*?(?:\*\/|$)/gu, "")
-    .replace(/@import\b[^;]*;?/giu, "")
-    .replace(/@font-face\b[^{}]*(?:\{[^}]*\}?)?/giu, "")
+    // A space, not "": the text either side of a removed rule must not join
+    // into a new at-rule name (`@imp@import;ort`).
+    .replace(/@import\b[^;]*;?/giu, " ")
+    .replace(/@font-face\b[^{}]*(?:\{[^}]*\}?)?/giu, " ")
   return (
     replaceCalls(normalized, STRING_IMAGE_FUNCTIONS_RE)
       .replace(
