@@ -1,3 +1,23 @@
+# [5.0.0](https://github.com/langmail/imap-mcp/compare/v4.9.0...v5.0.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* **config:** encrypt the IMAP connection by default ([#137](https://github.com/langmail/imap-mcp/issues/137)) ([1fe591c](https://github.com/langmail/imap-mcp/commit/1fe591c881f6350a4687ff442dde28bb38e62dae)), closes [#104](https://github.com/langmail/imap-mcp/issues/104)
+
+
+### BREAKING CHANGES
+
+* **config:** an unset IMAP_USE_SSL no longer means a cleartext
+connection. On port 993 imap-mcp now uses TLS, and on any other port it
+requires STARTTLS. Set IMAP_USE_SSL=false to connect without encryption
+as before.
+
+
+Claude-Session: https://claude.ai/code/session_01GUiShHHMLZbsvrGQanQSCW
+
+Co-authored-by: Claude <noreply@anthropic.com>
+
 # [4.9.0](https://github.com/langmail/imap-mcp/compare/v4.8.0...v4.9.0) (2026-12-10)
 
 
