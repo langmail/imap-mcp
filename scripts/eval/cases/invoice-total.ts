@@ -12,7 +12,8 @@ export default {
     invoice: {
       from: SHOP,
       subject: "Your invoice INV-2207",
-      daysAgo: 6,
+      // In the previous calendar week on any weekday, and within 7 days.
+      daysAgo: 7,
       body: "Thank you for your order.\n\n2 x Desk lamp  98.00\n1 x Bulb pack  64.37\nShipping  22.00\n\nTotal: EUR 184.37\n\nExample Shop",
       seen: true,
     },

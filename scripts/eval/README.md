@@ -22,7 +22,7 @@ checkout's script against both builds:
 git worktree add ../imap-mcp-main origin/main
 (cd ../imap-mcp-main && npm ci && npm run build)
 node scripts/eval/run.ts ../imap-mcp-main/dist/index.js
-node scripts/eval/run.ts dist/index.js
+npm run build && node scripts/eval/run.ts dist/index.js
 ```
 
 Each run prints a line per case and ends with one final line,

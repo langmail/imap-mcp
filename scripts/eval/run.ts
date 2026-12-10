@@ -104,10 +104,14 @@ function runAgent(server: string, request: string): AgentRun {
         "claude is not installed: the eval needs Claude Code, logged in",
       )
     }
-    const events = run.stdout
-      .split("\n")
-      .filter((line) => line.startsWith("{"))
-      .map((line) => JSON.parse(line))
+    // A timeout can cut the last line off mid-object.
+    const events = run.stdout.split("\n").flatMap((line) => {
+      try {
+        return line.startsWith("{") ? [JSON.parse(line)] : []
+      } catch {
+        return []
+      }
+    })
     const init = events.find((e) => e.type === "system" && e.subtype === "init")
     const imap = init?.mcp_servers?.find(
       (s: { name: string }) => s.name === "imap",
@@ -115,6 +119,14 @@ function runAgent(server: string, request: string): AgentRun {
     if (imap?.status !== "connected") {
       throw new HarnessError(
         `imap-mcp did not start (status ${imap?.status ?? "unknown"})\n${run.stderr}`,
+      )
+    }
+    const others = (init.tools as string[]).filter(
+      (t) => !t.startsWith("mcp__imap__"),
+    )
+    if (others.length) {
+      throw new HarnessError(
+        `the agent had tools besides imap-mcp's: ${others.join(", ")}`,
       )
     }
     let calls = 0
@@ -127,7 +139,12 @@ function runAgent(server: string, request: string): AgentRun {
       }
     }
     const result = events.find((e) => e.type === "result")
-    if (run.error) return { answer: "", calls, stopped: "timed out" }
+    if (
+      (run.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT"
+    ) {
+      return { answer: "", calls, stopped: "timed out" }
+    }
+    if (run.error) throw new HarnessError(`claude failed: ${run.error.message}`)
     if (result?.subtype === "error_max_turns") {
       return { answer: "", calls, stopped: `ran out of ${MAX_TURNS} turns` }
     }
