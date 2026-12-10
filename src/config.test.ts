@@ -66,6 +66,57 @@ describe("setupErrorText", () => {
   })
 })
 
+describe("clientFactory", () => {
+  const tlsOptions = (env: Record<string, string>) => {
+    vi.mocked(ImapFlow).mockClear()
+    clientFactory({ ...configured, ...env })()
+    const { port, secure, doSTARTTLS } = vi.mocked(ImapFlow).mock.calls[0][0]!
+    return { port, secure, doSTARTTLS }
+  }
+
+  it("uses TLS on port 993 when IMAP_USE_SSL is unset", () => {
+    expect(tlsOptions({})).toEqual({
+      port: 993,
+      secure: true,
+      doSTARTTLS: false,
+    })
+    expect(tlsOptions({ IMAP_PORT: "993" })).toEqual({
+      port: 993,
+      secure: true,
+      doSTARTTLS: false,
+    })
+  })
+
+  it("requires STARTTLS on any other port when IMAP_USE_SSL is unset", () => {
+    expect(tlsOptions({ IMAP_PORT: "143" })).toEqual({
+      port: 143,
+      secure: false,
+      doSTARTTLS: true,
+    })
+  })
+
+  it("forces TLS on any port when IMAP_USE_SSL is true", () => {
+    expect(tlsOptions({ IMAP_PORT: "143", IMAP_USE_SSL: "true" })).toEqual({
+      port: 143,
+      secure: true,
+      doSTARTTLS: false,
+    })
+  })
+
+  it("connects in clear text without STARTTLS when IMAP_USE_SSL is false", () => {
+    expect(tlsOptions({ IMAP_PORT: "143", IMAP_USE_SSL: "false" })).toEqual({
+      port: 143,
+      secure: false,
+      doSTARTTLS: false,
+    })
+    expect(tlsOptions({ IMAP_USE_SSL: "false" })).toEqual({
+      port: 993,
+      secure: false,
+      doSTARTTLS: false,
+    })
+  })
+})
+
 describe("startLine", () => {
   it("names only the level when everything is set", () => {
     expect(startLine("everything", [])).toBe(

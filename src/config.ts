@@ -47,10 +47,17 @@ export function startLine(level: string, missing: string[]): string {
  */
 export function clientFactory(env: Env): () => ImapFlow {
   const missing = missingSettings(env)
+  const port = parseInt(env.IMAP_PORT || "993")
+  // IMAP_USE_SSL=true forces TLS and false allows clear text. Unset, port 993
+  // speaks TLS from the start and any other port must upgrade with STARTTLS:
+  // imapflow refuses a server that offers none before sending the password.
+  const secure =
+    env.IMAP_USE_SSL === "true" ||
+    (env.IMAP_USE_SSL !== "false" && port === 993)
   const config = {
     host: env.IMAP_HOST || "",
-    port: parseInt(env.IMAP_PORT || "993"),
-    secure: env.IMAP_USE_SSL === "true",
+    port,
+    secure,
     auth: {
       user: env.IMAP_USERNAME || "",
       pass: env.IMAP_PASSWORD || "",
@@ -60,8 +67,7 @@ export function clientFactory(env: Env): () => ImapFlow {
     tls: {
       rejectUnauthorized: env.IMAP_TLS_REJECT_UNAUTHORIZED !== "false",
     },
-    // Like the imap package, never upgrade a non-SSL connection with STARTTLS.
-    doSTARTTLS: false,
+    doSTARTTLS: !secure && env.IMAP_USE_SSL !== "false",
     // imapflow logs to stdout by default, which carries the MCP protocol.
     logger: false as const,
   }
@@ -70,6 +76,13 @@ export function clientFactory(env: Env): () => ImapFlow {
     return new ImapFlow(config)
   }
 }
+
+/**
+ * Why a connection was refused when the server offers no STARTTLS on a port
+ * that needs it, and the settings that get past it.
+ */
+export const noStarttlsText = (reason: string): string =>
+  `${reason}, so imap-mcp refused to connect before sending your password. If this port expects TLS from the start, set IMAP_USE_SSL=true; to allow an unencrypted connection, set IMAP_USE_SSL=false.`
 
 /**
  * The SMTP server send_draft delivers through, or undefined when SMTP_HOST is
