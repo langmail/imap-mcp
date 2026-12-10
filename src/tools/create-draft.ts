@@ -32,6 +32,8 @@ import {
 } from "./imap.js"
 import {
   draftIdKeyword,
+  draftMessageId,
+  formatDraftFiles,
   formatMailbox,
   htmlToText,
   mailboxesOf,
@@ -66,7 +68,8 @@ export const attachmentSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      "Attach a file already in the mailbox, by the blobId search_emails, get_thread or get_email lists, " +
+      "Attach a file already in the mailbox, by the blobId search_emails, get_thread or get_email lists " +
+        "(or get_draft and list_drafts, for a file a draft carries), " +
         "or a local file uploaded with upload_attachments, by the blobId its upload returned. Nothing passes " +
         "through the conversation. Give either blobId or content, not both.",
     ),
@@ -180,7 +183,7 @@ export const createDraftDescription = (canSend: boolean) =>
   "For a reply, the recipients, the Re: subject and the In-Reply-To/References headers come from the original, so the draft lands in the same conversation in every mail client, and the original is quoted below the new text. " +
   "A forward carries the original's body and files. Attach a file already in the mailbox by the blobId get_email lists, and a file on disk by uploading it with upload_attachments and passing the blobId it returns; base64 content suits only a small file you generated. There is no file path. " +
   "If you may have staged this draft in an earlier session, check list_drafts first and edit that one with update_draft instead of staging another. " +
-  "Returns the draftId, which get_draft and update_draft take, the sender, recipients, subject and a preview of the body. " +
+  "Returns the draftId, which get_draft and update_draft take, the sender, recipients, subject, a preview of the body and the attached files with their blobIds. " +
   "Find the message to reply to or forward with search_emails or get_thread, and read it with get_email."
 
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+$/
@@ -406,7 +409,8 @@ export async function resolveAttachments(
         `The blobId of ${entry.filename} names no file: ${entry.blobId}. ${nothing} An upload is kept 60 minutes ` +
           "and only until the server restarts, and a mailbox attachment's blobId stops working once its message is " +
           "deleted or, on a server without stable message ids, moved. Upload the file again with upload_attachments, " +
-          "or find the attachment again with get_email.",
+          "or find the attachment again with get_email. A draft's files get new blobIds with every edit of the draft: " +
+          "get_draft lists the current ones.",
       )
     }
     const { blobId, ...rest } = entry
@@ -715,8 +719,9 @@ export async function stageDraft(
     const message = await node.build()
 
     const draftId = randomUUID()
+    let appended: { uid?: number } | false
     try {
-      await client.append(drafts.path, message, [
+      appended = await client.append(drafts.path, message, [
         "\\Draft",
         "\\Seen",
         draftIdKeyword(draftId),
@@ -744,9 +749,12 @@ export async function stageDraft(
           ]
         : []),
       ...(attachments.length
-        ? [
-            `attachments: ${attachments.map((a) => a.filename || "(unnamed)").join(", ")}`,
-          ]
+        ? formatDraftFiles({
+            parsed: await simpleParser(message, { keepCidLinks: true }),
+            ...(appended && appended.uid
+              ? { messageId: draftMessageId(drafts, appended.uid) }
+              : {}),
+          })
         : []),
       text !== undefined
         ? `body (text): ${preview(text)}`

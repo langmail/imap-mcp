@@ -5,7 +5,12 @@
 import type { ImapFlow, ListResponse, MessageStructureObject } from "imapflow"
 import { simpleParser, type AddressObject, type ParsedMail } from "mailparser"
 
-import { decodeMessageId, encodeMessageId, formatSize } from "./imap.js"
+import {
+  attachmentBlobId,
+  decodeMessageId,
+  encodeMessageId,
+  formatSize,
+} from "./imap.js"
 
 /**
  * The keyword that carries a draft's id, as langmail-mcp's draft tools set
@@ -113,12 +118,32 @@ export async function resolveDraft(
   return uids && uids.length > 0 ? Math.max(...uids) : undefined
 }
 
-/** A draft as staged: the parsed message and whether it has a text part. */
+/**
+ * A draft as staged: the parsed message, whether it has a text part, and
+ * the message id its files' blobIds are built on, when it is known.
+ */
 export interface StagedDraft {
   parsed: ParsedMail
   hasText: boolean
   flags?: Set<string>
+  messageId?: string
 }
+
+/** The message id of the draft at `uid`, which no other message ever gets. */
+export const draftMessageId = (
+  folder: { path: string; uidValidity: bigint },
+  uid: number,
+) =>
+  encodeMessageId({
+    kind: "uid",
+    path: folder.path,
+    uidValidity: folder.uidValidity.toString(),
+    uid,
+  })
+
+/** Whether the HTML body shows the image with this Content-ID. */
+export const showsCid = (html: string | undefined, cid?: string) =>
+  Boolean(cid && html?.includes(`cid:${cid}`))
 
 /** Whether the message has a text/plain part of its own, not an attachment. */
 export function hasTextPart(node?: MessageStructureObject): boolean {
@@ -131,9 +156,13 @@ export function hasTextPart(node?: MessageStructureObject): boolean {
   )
 }
 
-/** Fetches and parses the draft at `uid` in the open folder. */
+/**
+ * Fetches and parses the draft at `uid` in the open `folder`. Inline images
+ * keep their cid: links, so the listing can tell them from attached files.
+ */
 export async function readDraft(
   client: ImapFlow,
+  folder: { path: string; uidValidity: bigint },
   uid: number,
 ): Promise<StagedDraft | undefined> {
   const msg = await client.fetchOne(
@@ -143,9 +172,10 @@ export async function readDraft(
   )
   if (!msg || !msg.source) return undefined
   return {
-    parsed: await simpleParser(msg.source),
+    parsed: await simpleParser(msg.source, { keepCidLinks: true }),
     hasText: hasTextPart(msg.bodyStructure),
     flags: msg.flags,
+    messageId: draftMessageId(folder, uid),
   }
 }
 
@@ -192,9 +222,10 @@ export const htmlToText = (html: string) =>
 
 /**
  * The draft's lines as langmail-mcp's draft tools print them, without the
- * threadId and blobIds IMAP has no equal for.
+ * threadId IMAP has no equal for.
  */
-export function formatDraft({ parsed, hasText }: StagedDraft): string {
+export function formatDraft(staged: StagedDraft): string {
+  const { parsed, hasText } = staged
   const lines = [
     `from: ${formatAddressList(parsed.from)}`,
     `to: ${formatAddressList(parsed.to) || "(none)"}`,
@@ -209,18 +240,38 @@ export function formatDraft({ parsed, hasText }: StagedDraft): string {
       "threading: In-Reply-To/References set — this message continues an existing conversation",
     )
   }
-  lines.push(bodyLine(parsed, hasText))
-  const files = parsed.attachments
-  if (files.length > 0) {
-    lines.push(
-      `attachments (${files.length}):`,
-      ...files.map(
-        (a, i) =>
-          `  ${i + 1}. ${[a.filename ?? "(unnamed)", a.contentType || "application/octet-stream", formatSize(a.size)].join(" — ")}`,
-      ),
-    )
-  }
+  lines.push(bodyLine(parsed, hasText), ...formatDraftFiles(staged))
   return lines.join("\n")
+}
+
+/**
+ * The draft's files, each with the blobId update_draft and create_draft take
+ * to attach it again. The blobId names this version of the draft, so an edit
+ * gives every file a new one. An image the HTML body shows stays with the
+ * body through edits and gets none.
+ */
+export function formatDraftFiles({
+  parsed,
+  messageId,
+}: Pick<StagedDraft, "parsed" | "messageId">): string[] {
+  const files = parsed.attachments
+  if (files.length === 0) return []
+  const html = typeof parsed.html === "string" ? parsed.html : undefined
+  return [
+    `attachments (${files.length}):`,
+    ...files.map((a, i) => {
+      const fields = [
+        a.filename ?? "(unnamed)",
+        a.contentType || "application/octet-stream",
+        formatSize(a.size),
+      ]
+      if (showsCid(html, a.cid)) fields.push("inline, stays with the body")
+      else if (messageId) {
+        fields.push(`blobId: ${attachmentBlobId(messageId, a.partId ?? "1")}`)
+      }
+      return `  ${i + 1}. ${fields.join(" — ")}`
+    }),
+  ]
 }
 
 /**

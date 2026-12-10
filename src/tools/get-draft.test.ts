@@ -4,7 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/server"
 import { createDraft } from "./create-draft.js"
 import { fakeClient, type FakeFolder } from "./fake-imap.js"
 import { getDraft, registerGetDraft } from "./get-draft.js"
-import { encodeMessageId, READ_ONLY } from "./imap.js"
+import { attachmentBlobId, encodeMessageId, READ_ONLY } from "./imap.js"
 
 const APP_DRAFT = [
   "From: dana@example.com",
@@ -81,7 +81,15 @@ describe("get_draft", () => {
         "subject: Plans",
         "body (text): See you Friday",
         "attachments (1):",
-        "  1. notes.txt — text/plain — 5 B",
+        `  1. notes.txt — text/plain — 5 B — blobId: ${attachmentBlobId(
+          encodeMessageId({
+            kind: "uid",
+            path: "Drafts",
+            uidValidity: "7",
+            uid: 6,
+          }),
+          "2",
+        )}`,
       ].join("\n"),
     )
     expect(

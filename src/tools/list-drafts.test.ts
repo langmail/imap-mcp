@@ -4,7 +4,7 @@ import { z } from "zod"
 
 import { createDraft } from "./create-draft.js"
 import { fakeClient, type FakeFolder, type FakeMessage } from "./fake-imap.js"
-import { encodeMessageId, READ_ONLY } from "./imap.js"
+import { attachmentBlobId, encodeMessageId, READ_ONLY } from "./imap.js"
 import {
   listDrafts,
   listDraftsShape,
@@ -138,7 +138,7 @@ describe("list_drafts", () => {
         "   threading: In-Reply-To/References set — this message continues an existing conversation",
         "   body (text + html): Confirmed — the Q2 figures are final.",
         "   attachments (1):",
-        "     1. Q2-figures.pdf — application/pdf — 16 B",
+        `     1. Q2-figures.pdf — application/pdf — 16 B — blobId: ${attachmentBlobId(id, "2")}`,
       ].join("\n"),
     )
     // Read-only: EXAMINE only, and nothing stored or appended.

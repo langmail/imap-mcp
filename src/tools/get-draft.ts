@@ -1,6 +1,6 @@
 // get_draft: one staged draft read back as it will be sent, Bcc included.
-// Shaped like langmail-mcp's get_draft; it leaves out what IMAP has no equal
-// for (threadId, blobIds) and takes only a draftId.
+// Shaped like langmail-mcp's get_draft; it leaves out the threadId IMAP has
+// no equal for and takes only a draftId.
 
 import { z } from "zod"
 import { McpServer } from "@modelcontextprotocol/server"
@@ -33,7 +33,9 @@ export const getDraftShape = {
 export const getDraftDescription = (canSend: boolean) =>
   "Read a staged draft back: its sender, every recipient including bcc, subject, whether it is " +
   "threaded onto a conversation, the first 500 characters of the body, and every attached file with " +
-  "its name, type and size. Use this to confirm what was staged before it is sent — especially for a draft you did " +
+  "its name, type, size and blobId. To keep a file through an update_draft that changes `attachments`, or to attach it " +
+  "to another draft, pass its blobId in `attachments`; the blobIds change with every edit, so read them again " +
+  "afterwards. An image the HTML body shows stays with the body and has none. Use this to confirm what was staged before it is sent — especially for a draft you did " +
   "not write yourself. " +
   (canSend
     ? "Once the user approves it, send_draft sends it by the same draftId. "
@@ -53,7 +55,7 @@ export async function getDraft(
     if (!folder) return notFound()
     const uid = await resolveDraft(client, folder, draftId)
     if (uid === undefined) return notFound()
-    const staged = await readDraft(client, uid)
+    const staged = await readDraft(client, folder, uid)
     if (!staged) return notFound()
     return textResult(
       // The draft's own id, also when it was named by a message id.

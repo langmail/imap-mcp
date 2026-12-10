@@ -490,7 +490,7 @@ Composes a new message, a reply or a forward and saves it in your Drafts folder,
 - `subject` (string, optional): up to 500 characters; defaults to `Re: <original subject>` for a reply and `Fwd: <original subject>` for a forward
 - `text` (string, optional): plain-text body, up to 100,000 characters
 - `html` (string, optional): HTML body, up to 100,000 characters, saved as an alternative to `text`
-- `attachments` (array, optional): up to 10 files of `{ filename, blobId?, content?, mimeType? }`, each with either `blobId` or `content`. `blobId` attaches a file already in the mailbox, as `search_emails`, `get_thread` or `get_email` list it, or a file uploaded with `upload_attachments`; `content` is a file's bytes in base64, 25 MB between the `content` entries. `mimeType` is guessed from the filename when left out.
+- `attachments` (array, optional): up to 10 files of `{ filename, blobId?, content?, mimeType? }`, each with either `blobId` or `content`. `blobId` attaches a file already in the mailbox, as `search_emails`, `get_thread`, `get_email`, `get_draft` or `list_drafts` list it, or a file uploaded with `upload_attachments`; `content` is a file's bytes in base64, 25 MB between the `content` entries. `mimeType` is guessed from the filename when left out.
 - `inReplyTo` (string, optional): the id of the message to reply to, from `search_emails` or `get_thread`. The recipients (its Reply-To or sender, or for a message you sent, whom it went to), the subject and the `In-Reply-To` and `References` headers come from the original, so the draft sits in its conversation, and the original is quoted below your text.
 - `replyAll` (boolean, optional): with `inReplyTo`, also copies everyone the original was addressed to, except `IMAP_USERNAME`. Cannot be combined with `to`, `cc` or `bcc`.
 - `quoteOriginal` (boolean, optional): with `inReplyTo`, quotes the original. On by default, unless `to`, `cc` or `bcc` name someone who was not on the original; the result then says the quote was left off.
@@ -509,13 +509,13 @@ Composes a new message, a reply or a forward and saves it in your Drafts folder,
 
 The tool saves the draft to the folder your server marks as the drafts folder (the `\Drafts` special-use attribute, RFC 6154), such as `[Gmail]/Drafts` on Gmail. If the server marks no folder that way, it tries `INBOX.Drafts`, then `Drafts`.
 
-The result lists the sender, recipients, subject, attachments and a preview of the body, and a `draftId: <id>` line. The id names the draft as saved: the draft carries it as the keyword `$draftid:<id>`, so a keyword search of the Drafts folder finds the draft by it. A mail client that saves an edited draft as a new message may leave the keyword behind.
+The result lists the sender, recipients, subject, attachments with their `blobId`s and a preview of the body, and a `draftId: <id>` line. The id names the draft as saved: the draft carries it as the keyword `$draftid:<id>`, so a keyword search of the Drafts folder finds the draft by it. A mail client that saves an edited draft as a new message may leave the keyword behind.
 
 ### `list_drafts`
 
 Only reads the mailbox. Access level: `read-only`.
 
-Lists the drafts in your Drafts folder, newest first, including drafts you wrote in your mail app. Each comes with its `draftId`, when it was last saved, the sender, every recipient including Bcc, the subject, whether it replies to a conversation, the first 500 characters of the body and its attachments' names, types and sizes. Listing writes nothing to the mailbox.
+Lists the drafts in your Drafts folder, newest first, including drafts you wrote in your mail app. Each comes with its `draftId`, when it was last saved, the sender, every recipient including Bcc, the subject, whether it replies to a conversation, the first 500 characters of the body and its attachments' names, types, sizes and `blobId`s. Listing writes nothing to the mailbox.
 
 **Parameters** (all optional):
 
@@ -537,7 +537,9 @@ A draft `create_draft` saved shows the `draftId` that call returned. A draft wit
 
 Only reads the mailbox. Access level: `read-only`.
 
-Reads one draft back as it will be sent: the sender, every recipient including Bcc, the subject, whether it replies to a conversation, the first 500 characters of the body and its attachments' names, types and sizes.
+Reads one draft back as it will be sent: the sender, every recipient including Bcc, the subject, whether it replies to a conversation, the first 500 characters of the body and its attachments' names, types, sizes and `blobId`s.
+
+A draft's `blobId`s go into `attachments` of `update_draft`, to keep a file while changing the others, or of `create_draft` and `update_draft` for another draft, to attach the same file there; the file never passes through the conversation. They name the draft as it is saved now, so every edit gives its files new ones, and an old one is refused without changing anything. An image the HTML body shows is marked `inline, stays with the body` and has no `blobId`: it stays through every edit. `list_drafts` lists the same `blobId`s.
 
 **Parameters:**
 
@@ -568,7 +570,7 @@ On a reply staged with `inReplyTo`, `text` and `html` are the new part only: the
 - `subject` (string, optional): replaces the subject
 - `text`, `html` (string, optional): replace the body; on a reply, only the new part
 - `quoteOriginal` (boolean, optional): with `text` or `html` on a reply, `false` drops the quote and `true` quotes the original, also on a reply without one
-- `attachments` (array, optional): replaces every attached file, each with `filename`, either `blobId` or base64 `content` as `create_draft` takes them, and an optional `mimeType`; `[]` removes them all. Left out, the files stay. Images shown inside the HTML body stay either way.
+- `attachments` (array, optional): replaces every attached file, each with `filename`, either `blobId` or base64 `content` as `create_draft` takes them, and an optional `mimeType`; `[]` removes them all. To keep a file already attached, pass the `blobId` `get_draft` lists for it. Left out, the files stay. Images shown inside the HTML body stay either way.
 
 **Example:**
 
@@ -579,7 +581,7 @@ On a reply staged with `inReplyTo`, `text` and `html` are the new part only: the
 }
 ```
 
-The result says the draft is still unsent, names its `draftId`, and lists the sender, recipients, subject, threading, a preview of the body and the attachments, as `get_draft` does.
+The result says the draft is still unsent, names its `draftId`, and lists the sender, recipients, subject, threading, a preview of the body and the attachments with their new `blobId`s, as `get_draft` does.
 
 ### `upload_attachments`
 

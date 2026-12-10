@@ -146,6 +146,9 @@ const draftsUid = (uid: number) =>
 
 const b64 = (s: string) => Buffer.from(s).toString("base64")
 
+const blobIdsOf = (text: string) =>
+  [...text.matchAll(/blobId: (\S+)/g)].map((m) => m[1])
+
 beforeEach(() => {
   vi.stubEnv("IMAP_USERNAME", "jane@example.com")
 })
@@ -436,6 +439,126 @@ describe("update_draft", () => {
     const mail = await t.only()
     expect(mail.attachments.map((a) => a.filename)).toEqual(["menu.pdf"])
     expect(mail.attachments[0].content.equals(scan)).toBe(true)
+  })
+
+  test("keeps two of three files by the blobIds get_draft lists, byte for byte", async () => {
+    const t = setup()
+    const bytes = {
+      "a.bin": Buffer.from([0, 1, 2, 250, 255]),
+      "b.txt": Buffer.from("second"),
+      "c.txt": Buffer.from("third"),
+    }
+    const draftId = await t.stage({
+      to: ["nadia@example.org"],
+      subject: "Files",
+      text: "Attached.",
+      attachments: Object.entries(bytes).map(([filename, content]) => ({
+        filename,
+        content: content.toString("base64"),
+      })),
+    })
+    const listed = (await getDraft(t.imap, draftId)).content[0].text
+    const ids = blobIdsOf(listed)
+    expect(ids).toHaveLength(3)
+
+    const result = await updateDraft(t.imap, {
+      draftId,
+      attachments: [
+        { blobId: ids[0], filename: "a.bin" },
+        { blobId: ids[2], filename: "c.txt" },
+      ],
+    })
+    expect(result.isError).toBeUndefined()
+    const mail = await t.only()
+    expect(mail.attachments.map((a) => a.filename)).toEqual(["a.bin", "c.txt"])
+    expect(mail.attachments[0].content.equals(bytes["a.bin"])).toBe(true)
+    expect(mail.attachments[1].content.equals(bytes["c.txt"])).toBe(true)
+
+    // The result lists the new version's blobIds, which get_draft agrees with.
+    const fresh = blobIdsOf(result.content[0].text)
+    expect(fresh).toHaveLength(2)
+    expect(fresh.some((id) => ids.includes(id))).toBe(false)
+    expect(
+      blobIdsOf((await getDraft(t.imap, draftId)).content[0].text),
+    ).toEqual(fresh)
+  })
+
+  test("attaches a file of one draft to another, leaving the first as it was", async () => {
+    const t = setup()
+    const pdf = Buffer.from([37, 80, 68, 70, 0, 255, 128])
+    const x = await t.stage({
+      to: ["nadia@example.org"],
+      subject: "X",
+      text: "Here.",
+      attachments: [{ filename: "q.pdf", content: pdf.toString("base64") }],
+    })
+    const y = await t.stage({
+      to: ["omar@example.org"],
+      subject: "Y",
+      text: "There.",
+    })
+    const before = t.drafts.messages.find((m) => m.subject === "X")!.source
+    const [blobId] = blobIdsOf((await getDraft(t.imap, x)).content[0].text)
+
+    const result = await updateDraft(t.imap, {
+      draftId: y,
+      attachments: [{ blobId, filename: "q.pdf" }],
+    })
+    expect(result.isError).toBeUndefined()
+    const sourceOf = (subject: string) =>
+      t.drafts.messages.find((m) => m.subject === subject)!.source ?? ""
+    const mail = await simpleParser(Buffer.from(sourceOf("Y")))
+    expect(mail.attachments.map((a) => a.filename)).toEqual(["q.pdf"])
+    expect(mail.attachments[0].content.equals(pdf)).toBe(true)
+    expect(sourceOf("X")).toBe(before)
+    expect(blobIdsOf((await getDraft(t.imap, x)).content[0].text)).toEqual([
+      blobId,
+    ])
+  })
+
+  test("refuses a blobId read before the draft was edited, changing nothing", async () => {
+    const t = setup()
+    const draftId = await t.stage({
+      to: ["nadia@example.org"],
+      subject: "Files",
+      text: "Attached.",
+      attachments: [
+        { filename: "a.txt", content: b64("first") },
+        { filename: "b.txt", content: b64("second") },
+      ],
+    })
+    const stale = blobIdsOf((await getDraft(t.imap, draftId)).content[0].text)
+    await updateDraft(t.imap, { draftId, subject: "Edited" })
+    const edited = t.drafts.messages[0].source
+
+    const result = await updateDraft(t.imap, {
+      draftId,
+      attachments: [{ blobId: stale[0], filename: "a.txt" }],
+    })
+    expect(result.isError).toBe(true)
+    const text = result.content[0].text
+    expect(text).toContain(`Draft ${draftId} was left unchanged.`)
+    expect(text).toContain("get_draft lists the current ones")
+    expect(t.drafts.messages).toHaveLength(1)
+    expect(t.drafts.messages[0].source).toBe(edited)
+  })
+
+  test("marks an image the HTML shows as staying with the body, with no blobId", async () => {
+    const t = setup()
+    t.drafts.messages.push({
+      uid: 5,
+      date: "2026-10-07T12:00:00Z",
+      subject: "Photo",
+      from: "jane@example.com",
+      flags: ["\\Draft"],
+      source: APP_INLINE_IMAGE,
+      bodyStructure: { type: "text/html", part: "1" },
+    })
+    const text = (await getDraft(t.imap, draftsUid(5))).content[0].text
+    expect(text).toContain(
+      "  1. p.png — image/png — 7 B — inline, stays with the body",
+    )
+    expect(blobIdsOf(text)).toEqual([])
   })
 
   test("a reply to a forwarded message stays a reply", async () => {

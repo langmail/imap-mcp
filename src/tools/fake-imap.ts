@@ -6,6 +6,7 @@
 // \Deleted, then UID EXPUNGE with UIDPLUS or else a plain EXPUNGE.
 
 import { vi } from "vitest"
+import { simpleParser } from "mailparser"
 import addressparser from "nodemailer/lib/addressparser"
 import { sharedConnection } from "./imap.js"
 import type {
@@ -351,13 +352,21 @@ export function fakeClient(
         if (!opts?.uid) throw new Error("download without uid: true")
         const m = find(Number(uid))
         if (!m) return {}
+        // An appended message's part is read from its source, numbered as
+        // IMAP numbers it.
+        const fromSource =
+          part && !m.parts?.[part] && m.source !== undefined && !m.text
+            ? (await simpleParser(m.source)).attachments.find(
+                (a) => a.partId === part,
+              )?.content
+            : undefined
         return {
           meta: {},
           content: (async function* () {
             // Without a part, the whole message source, as imapflow gives it.
             yield Buffer.from(
               part
-                ? (m.parts?.[part] ?? m.text ?? "")
+                ? (fromSource ?? m.parts?.[part] ?? m.text ?? "")
                 : (m.source ?? m.text ?? ""),
             )
           })(),
