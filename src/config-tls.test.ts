@@ -1,13 +1,15 @@
 // The client that clientFactory builds, with real imapflow, connected over
 // IMAPS to a server whose certificate it cannot trust: self-signed and issued
 // for another host, what a man in the middle presents. The credentials must
-// never reach it (GHSA-249x-3247-g55x). config.test.ts mocks imapflow, so this lives apart.
+// never reach it (GHSA-249x-3247-g55x). And a cleartext server that offers no
+// STARTTLS, which must not get the password either. config.test.ts mocks imapflow, so this lives apart.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import net, { type AddressInfo } from "node:net"
 import tls from "node:tls"
-import type { AddressInfo } from "node:net"
 
-import { clientFactory } from "./config.js"
+import { clientFactory, noStarttlsText } from "./config.js"
+import { sharedConnection } from "./tools/imap.js"
 
 // Throwaway test material, not a secret: a self-signed certificate for
 // attacker.invalid (CN and SAN), valid until 2126, and its key.
@@ -89,5 +91,60 @@ describe("an IMAPS connection", () => {
     expect(server.received()).not.toContain(PASSWORD)
     // Refused by the certificate check, not by any other connection failure.
     expect(failure?.code).toBe("DEPTH_ZERO_SELF_SIGNED_CERT")
+  })
+})
+
+/** A cleartext IMAP server that offers no STARTTLS and records what it was sent. */
+async function withoutStarttls() {
+  let received = ""
+  const server = net.createServer((socket) => {
+    socket.on("error", () => {})
+    socket.write("* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] ready\r\n")
+    socket.on("data", (chunk: Buffer) => {
+      received += chunk.toString()
+      for (const line of chunk.toString().split("\r\n").filter(Boolean)) {
+        const tag = line.split(" ")[0]
+        if (/ CAPABILITY$/i.test(line)) {
+          socket.write(
+            `* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n${tag} OK done\r\n`,
+          )
+        } else {
+          socket.write(`${tag} OK done\r\n`)
+        }
+      }
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  return {
+    port: (server.address() as AddressInfo).port,
+    received: () => received,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  }
+}
+
+describe("a cleartext port with IMAP_USE_SSL unset", () => {
+  it("refuses a server without STARTTLS before sending the password", async () => {
+    const server = await withoutStarttls()
+    const imap = sharedConnection(
+      clientFactory({
+        IMAP_HOST: "127.0.0.1",
+        IMAP_PORT: String(server.port),
+        IMAP_USERNAME: "victim@example.com",
+        IMAP_PASSWORD: PASSWORD,
+      }),
+    )
+
+    const failure = await imap(async () => {}).then(
+      () => undefined,
+      (error: Error) => error,
+    )
+    await imap.close()
+    await server.close()
+
+    expect(server.received()).not.toContain(PASSWORD)
+    expect(failure?.message).toBe(
+      `IMAP connection error: ${noStarttlsText("Server does not support STARTTLS")}`,
+    )
+    expect(failure?.message).toContain("IMAP_USE_SSL=false")
   })
 })

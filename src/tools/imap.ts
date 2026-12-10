@@ -11,6 +11,8 @@ import type {
   SearchObject,
 } from "imapflow"
 
+import { noStarttlsText } from "../config.js"
+
 /** Annotations of a tool that only reads the user's own mailbox. */
 export const READ_ONLY = {
   destructiveHint: false,
@@ -75,6 +77,21 @@ export function errorMessage(err: unknown): string {
 }
 
 /**
+ * What a failed connect says. imapflow marks a required STARTTLS the server
+ * does not offer as `tlsFailed` without a `code`; a failed handshake carries
+ * one, such as a certificate error, and keeps its own message.
+ */
+function connectError(err: unknown): string {
+  const { tlsFailed, code } = (err ?? {}) as {
+    tlsFailed?: unknown
+    code?: unknown
+  }
+  return err instanceof Error && tlsFailed === true && code === undefined
+    ? noStarttlsText(err.message)
+    : errorMessage(err)
+}
+
+/**
  * Runs `fn` on the server's one IMAP connection. Calls run one at a time,
  * because the selected folder belongs to the connection.
  */
@@ -118,7 +135,7 @@ export function sharedConnection(createClient: () => ImapFlow): Imap {
       await client.connect()
     } catch (err) {
       client.close()
-      throw new Error(`IMAP connection error: ${errorMessage(err)}`, {
+      throw new Error(`IMAP connection error: ${connectError(err)}`, {
         cause: err,
       })
     }

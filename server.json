@@ -49,10 +49,9 @@
         },
         {
           "name": "IMAP_USE_SSL",
-          "description": "Set to true to connect over TLS",
+          "description": "Unset: TLS on port 993, required STARTTLS on any other port. true: TLS on any port. false: no encryption, no STARTTLS",
           "isRequired": false,
           "format": "boolean",
-          "default": "false",
           "isSecret": false
         },
         {
