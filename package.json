@@ -31,6 +31,8 @@
     "prepare": "npm run build && husky",
     "test": "vitest run",
     "test:watch": "vitest",
+    "smoke": "npm run build && node scripts/smoke.ts",
+    "smoke:server": "sh scripts/smoke-server.sh",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
     "watch": "tsc -p tsconfig.build.json --watch",

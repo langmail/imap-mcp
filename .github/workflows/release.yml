@@ -38,6 +38,30 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # Drives the built server over stdio against a throwaway GreenMail, the
+  # one `npm run smoke:server` starts locally (scripts/smoke-server.sh): keep
+  # the image and its options the same in both.
+  smoke:
+    needs: lint-and-format
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      greenmail:
+        image: greenmail/standalone:2.1.17
+        env:
+          GREENMAIL_OPTS: -Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=smoke:smoke-pass@localhost,alice:alice-pass@example.com -Dgreenmail.users.login=email
+        ports:
+          - 3993:3993
+          - 3465:3465
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run smoke
+
   gitleaks:
     # The pre-commit hook skips the scan when gitleaks isn't installed
     # locally, so pull requests are scanned here.
@@ -65,7 +89,7 @@ jobs:
         run: ./gitleaks git --redact --verbose --no-banner --log-opts="${BASE_SHA}..${HEAD_SHA}"
 
   release:
-    needs: test
+    needs: [test, smoke]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
     outputs:
