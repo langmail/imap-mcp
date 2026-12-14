@@ -33,6 +33,7 @@
     "test:watch": "vitest",
     "smoke": "npm run build && node scripts/smoke.ts",
     "smoke:server": "sh scripts/smoke-server.sh",
+    "eval": "npm run build && node scripts/eval/run.ts",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
     "watch": "tsc -p tsconfig.build.json --watch",
