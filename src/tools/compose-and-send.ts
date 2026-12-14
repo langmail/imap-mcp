@@ -118,7 +118,7 @@ function sentResult(kind: Kind, d: Delivered, notes: string[]): ToolResult {
       ].join("\n"),
     )
   }
-  const { id, inSent, note } = d.filed
+  const { id, inSent, note, kept } = d.filed
   return textResult(
     [
       `${Noun(kind.noun)} sent.`,
@@ -129,6 +129,7 @@ function sentResult(kind: Kind, d: Delivered, notes: string[]): ToolResult {
       id && inSent
         ? "The message is in Sent — read it back with get_email using the messageId above."
         : note,
+      ...(id && inSent && kept ? [kept] : []),
     ].join("\n"),
   )
 }
