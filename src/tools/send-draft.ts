@@ -6,7 +6,8 @@
 // Three phases, so the shared IMAP connection is free while SMTP runs:
 //   1. reserve: find the draft, mark it `$sending`, read its bytes;
 //   2. deliver: hand the bytes to the SMTP server, without the Bcc header;
-//   3. file: keep exactly one copy in Sent and none in Drafts.
+//   3. file: keep exactly one copy in Sent and none in Drafts, or the draft
+//      marked deleted where removing it would take other messages too.
 
 import { createHash, randomUUID } from "node:crypto"
 import type { ImapFlow } from "imapflow"
@@ -89,7 +90,7 @@ export const SEND_DRAFT_DESCRIPTION =
   "Send a draft from the user's Drafts folder: this delivers it to its recipients and cannot be undone. " +
   "It takes the draftId create_draft returned, or the one list_drafts or get_draft shows, also for a draft the user wrote in their mail app; that draft gets a new draftId each time the app saves it again, so take its id from list_drafts just before sending. " +
   "Use it only once the user has reviewed this draft and asked for it to be sent; to write a message without sending it, use create_draft. " +
-  "On IMAP, sending is two steps: the SMTP server delivers the message, then this server leaves one copy in Sent and removes the draft from Drafts. If the second step fails, the result says the message went out anyway and must not be sent again. " +
+  "On IMAP, sending is two steps: the SMTP server delivers the message, then this server leaves one copy in Sent and removes the draft from Drafts, or marks it deleted where removing it would also remove other messages marked deleted there. If the second step fails, the result says the message went out anyway and must not be sent again. " +
   "A second send of the same draft is refused, and a repeat with the same idempotencyKey returns the first answer. Recipients on Bcc get the message without seeing each other. " +
   "Returns the sender, recipients, subject and a preview of the body."
 
@@ -285,6 +286,33 @@ interface Filed {
   id?: string
   /** Whether that copy is in Sent. */
   inSent: boolean
+  /** Why the draft is still in Drafts, marked deleted, when it is. */
+  kept?: string
+}
+
+const KEPT_NOTE =
+  "The draft is marked deleted in Drafts instead of removed, because removing it would also have removed the other messages marked deleted there."
+
+/**
+ * Whether removing this draft would take other messages with it: without
+ * UIDPLUS imapflow's expunge is a plain EXPUNGE, which removes every message
+ * marked \Deleted in the open folder (Drafts, here).
+ */
+async function othersDeleted(client: ImapFlow, uid: number): Promise<boolean> {
+  if (client.capabilities.has("UIDPLUS")) return false
+  const deleted = await client.search({ deleted: true }, { uid: true })
+  return Boolean(deleted && deleted.some((other) => other !== uid))
+}
+
+/**
+ * Takes a sent draft out of Drafts without an expunge: it is no longer a
+ * draft, and the mail app removes it when it next compacts the folder.
+ */
+async function markSent(client: ImapFlow, uid: string): Promise<void> {
+  await client.messageFlagsRemove(uid, ["\\Draft", SENDING_KEYWORD], {
+    uid: true,
+  })
+  await client.messageFlagsAdd(uid, ["\\Deleted"], { uid: true })
 }
 
 /**
@@ -349,6 +377,7 @@ async function file(
   // A server that files sent mail itself (Gmail) has its copy in Sent by now,
   // or within a few seconds.
   let filed: number | undefined
+  let kept: boolean
   for (const delay of delays) {
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
     await client.mailboxOpen(sent.path, { readOnly: true })
@@ -372,25 +401,42 @@ async function file(
       // A server that keeps no keywords: the in-process record still holds.
     }
     await client.mailboxOpen(r.draftsPath)
-    await client.messageDelete(uid, { uid: true })
+    kept = await othersDeleted(client, r.uid)
+    if (kept) await markSent(client, uid)
+    else await client.messageDelete(uid, { uid: true })
   } else {
     await client.mailboxOpen(r.draftsPath)
+    kept = await othersDeleted(client, r.uid)
     if (r.rewritten) {
       await client.append(sent.path, r.raw, ["\\Seen", keyword])
-      await client.messageDelete(uid, { uid: true })
+      if (kept) await markSent(client, uid)
+      else await client.messageDelete(uid, { uid: true })
     } else {
       await client.messageFlagsRemove(uid, ["\\Draft", SENDING_KEYWORD], {
         uid: true,
       })
-      const moved = await client.messageMove(uid, sent.path, { uid: true })
-      if (!moved)
-        throw new Error(`the server refused to move it to ${sent.path}`)
+      // Without MOVE, imapflow moves by COPY and an expunge; copy here and
+      // leave out the expunge.
+      kept &&= !client.capabilities.has("MOVE")
+      if (kept) {
+        const copied = await client.messageCopy(uid, sent.path, { uid: true })
+        if (!copied)
+          throw new Error(`the server refused to copy it to ${sent.path}`)
+        await client.messageFlagsAdd(uid, ["\\Deleted"], { uid: true })
+      } else {
+        const moved = await client.messageMove(uid, sent.path, { uid: true })
+        if (!moved)
+          throw new Error(`the server refused to move it to ${sent.path}`)
+      }
     }
   }
   return {
-    note: "The message is in Sent.",
+    note: kept
+      ? `The message is in Sent. ${KEPT_NOTE}`
+      : "The message is in Sent.",
     id: await copyId(client, sent.path, r.messageId, filed),
     inSent: true,
+    ...(kept ? { kept: KEPT_NOTE } : {}),
   }
 }
 
