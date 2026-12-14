@@ -1,3 +1,10 @@
+## [5.0.1](https://github.com/langmail/imap-mcp/compare/v5.0.0...v5.0.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **send:** keep other deleted messages in Drafts on servers without UIDPLUS ([#143](https://github.com/langmail/imap-mcp/issues/143)) ([cd8c72c](https://github.com/langmail/imap-mcp/commit/cd8c72c848c590de11f55be4999721cf20a838d7)), closes [#142](https://github.com/langmail/imap-mcp/issues/142)
+
 # [5.0.0](https://github.com/langmail/imap-mcp/compare/v4.9.0...v5.0.0) (2026-12-10)
 
 

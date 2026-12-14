@@ -15,7 +15,7 @@
     "model-context-protocol",
     "ai-agents"
   ],
-  "version": "5.0.0",
+  "version": "5.0.1",
   "main": "dist/index.js",
   "type": "module",
   "bin": {
