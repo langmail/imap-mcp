@@ -775,7 +775,7 @@ npm run build
 node dist/index.js
 ```
 
-`npm run lint` and `npm run format:check` run the other checks CI runs.
+`npm run lint`, `npm run format:check` and `npm run smoke` run the other checks CI runs. The smoke test needs Docker: start its throwaway mail server with `npm run smoke:server` first.
 
 ## License
 

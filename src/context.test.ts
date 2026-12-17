@@ -25,3 +25,22 @@ describe("AGENTS.md", () => {
     expect(symbols.filter((symbol) => !source.includes(symbol))).toEqual([])
   })
 })
+
+describe("README.md", () => {
+  it("names every npm script the CI workflows run in Development", () => {
+    const readme = readFileSync(join(root, "README.md"), "utf8")
+    const development = readme.split(/^## Development$/m)[1].split(/^## /m)[0]
+    const workflows = join(root, ".github", "workflows")
+    const commands = readdirSync(workflows)
+      .map((file) => readFileSync(join(workflows, file), "utf8"))
+      .flatMap((yaml) => [
+        ...yaml.matchAll(/\brun: (npm (?:run [\w:-]+|test))$/gm),
+      ])
+      .map((match) => match[1])
+    expect(
+      [...new Set(commands)].filter(
+        (command) => !new RegExp(`${command}(?![\\w:-])`).test(development),
+      ),
+    ).toEqual([])
+  })
+})
