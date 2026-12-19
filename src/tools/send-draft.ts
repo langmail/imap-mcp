@@ -17,6 +17,7 @@ import { McpServer } from "@modelcontextprotocol/server"
 
 import { preview } from "./create-draft.js"
 import {
+  appendKeepingKeywords,
   draftIdKeyword,
   draftIdOf,
   formatMailbox,
@@ -227,11 +228,17 @@ async function reserve(
   }
 
   // The stamp goes into the same store as `$sending`, so a repeat finds it.
-  await client.messageFlagsAdd(
+  // A server that refuses the stamp (iCloud refuses its colon) refuses the
+  // whole store: `$sending` alone, and the in-process record holds.
+  const stored = await client.messageFlagsAdd(
     String(uid),
     stamped ? [SENDING_KEYWORD, keyword] : [SENDING_KEYWORD],
     { uid: true },
   )
+  if (!stored && stamped) {
+    stamped = false
+    await client.messageFlagsAdd(String(uid), [SENDING_KEYWORD], { uid: true })
+  }
   return {
     draftsPath,
     uid,
@@ -408,7 +415,7 @@ async function file(
     await client.mailboxOpen(r.draftsPath)
     kept = await othersDeleted(client, r.uid)
     if (r.rewritten) {
-      await client.append(sent.path, r.raw, ["\\Seen", keyword])
+      await appendKeepingKeywords(client, sent.path, r.raw, ["\\Seen", keyword])
       if (kept) await markSent(client, uid)
       else await client.messageDelete(uid, { uid: true })
     } else {

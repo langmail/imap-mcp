@@ -473,8 +473,9 @@ async function smoke(client: Client, run: string) {
   check(
     "create_draft",
     !extra.length &&
+      Boolean(staged?.flags.has(`$draftid:${draftId}`)) &&
       (await attached(staged?.source, "notes.txt")) === `notes ${run}\n`,
-    "did not stage one draft carrying the file in Drafts",
+    "did not stage one draft carrying the file and its $draftid: keyword in Drafts",
     staged?.source,
   )
   log("create_draft staged the draft with the uploaded file")
@@ -498,7 +499,7 @@ async function smoke(client: Client, run: string) {
   log("get_draft read the draft")
 
   const finalSubject = `Final plan ${run}`
-  await call(client, "update_draft", {
+  const updated = await call(client, "update_draft", {
     draftId,
     subject: finalSubject,
     text: "The final draft.",
@@ -506,9 +507,12 @@ async function smoke(client: Client, run: string) {
   const drafts = await mine("Drafts", run)
   check(
     "update_draft",
-    drafts.length === 1 && drafts[0].subject === finalSubject,
-    "did not leave one draft with the new subject in Drafts",
-    drafts.map((d) => d.subject).join(", "),
+    drafts.length === 1 &&
+      drafts[0].subject === finalSubject &&
+      drafts[0].flags.has(`$draftid:${draftId}`) &&
+      field("update_draft", updated.text, "draftId") === draftId,
+    "did not leave one draft with the new subject and the same draftId in Drafts",
+    updated.text,
   )
   log("update_draft replaced the draft")
 
