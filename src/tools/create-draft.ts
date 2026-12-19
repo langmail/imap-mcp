@@ -31,12 +31,14 @@ import {
   type ToolResult,
 } from "./imap.js"
 import {
+  appendKeepingKeywords,
   draftIdKeyword,
   draftMessageId,
   formatDraftFiles,
   formatMailbox,
   htmlToText,
   mailboxesOf,
+  newestWithMessageId,
   openDraftsFolder,
   type Mailbox,
 } from "./drafts.js"
@@ -718,14 +720,29 @@ export async function stageDraft(
     node.keepBcc = true
     const message = await node.build()
 
-    const draftId = randomUUID()
+    let draftId: string = randomUUID()
     let appended: { uid?: number } | false
     try {
-      appended = await client.append(drafts.path, message, [
+      const saved = await appendKeepingKeywords(client, drafts.path, message, [
         "\\Draft",
         "\\Seen",
         draftIdKeyword(draftId),
       ])
+      appended = saved.appended
+      if (saved.keywordsDropped) {
+        // Without its keyword, the draft is named by its UID.
+        await client.mailboxOpen(drafts.path)
+        const uid =
+          (appended && appended.uid) ||
+          (await newestWithMessageId(client, node.messageId()))
+        if (!uid) {
+          return errorResult(
+            `The server did not say where it saved this draft in ${drafts.path}, so it has no draftId. Look for it with list_drafts before staging it again.`,
+          )
+        }
+        appended = { uid }
+        draftId = draftMessageId(drafts, uid)
+      }
     } catch (err) {
       return errorResult(
         `The server refused this draft: ${errorMessage(err)}. ${nothing}`,

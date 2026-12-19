@@ -24,6 +24,60 @@ const KEYWORD_PREFIX = "$draftid:"
 // A draftId that can sit in a keyword: an atom, as create_draft's UUIDs are.
 const TOKEN = /^[\w-]{1,255}$/
 
+/** Whether the server answered with NO or BAD, not a lost connection. */
+export const refusedByServer = (err: unknown) => {
+  const status = (err as { responseStatus?: unknown } | null)?.responseStatus
+  return status === "NO" || status === "BAD"
+}
+
+const hasColon = (flag: string) => !flag.startsWith("\\") && flag.includes(":")
+
+/**
+ * Appends a message with `flags`. A server that refuses it outright while
+ * the flags hold a keyword with a colon, as iCloud refuses `$draftid:`, gets
+ * it again without those keywords; `keywordsDropped` says so, and the draft
+ * is then named by its UID, like a draft from a mail app.
+ */
+export async function appendKeepingKeywords(
+  client: ImapFlow,
+  path: string,
+  raw: string | Buffer,
+  flags: string[],
+): Promise<{
+  appended: Awaited<ReturnType<ImapFlow["append"]>>
+  keywordsDropped: boolean
+}> {
+  try {
+    return {
+      appended: await client.append(path, raw, flags),
+      keywordsDropped: false,
+    }
+  } catch (err) {
+    if (!refusedByServer(err) || !flags.some(hasColon)) throw err
+    const kept = flags.filter((f) => !hasColon(f))
+    return {
+      appended: await client.append(path, raw, kept),
+      keywordsDropped: true,
+    }
+  }
+}
+
+/**
+ * The UID of the newest message in the open folder with this Message-ID
+ * header, for a server that reported no UID for an append.
+ */
+export async function newestWithMessageId(
+  client: ImapFlow,
+  messageId: string | undefined,
+): Promise<number | undefined> {
+  if (!messageId) return undefined
+  const uids = await client.search(
+    { header: { "message-id": messageId }, deleted: false },
+    { uid: true },
+  )
+  return uids && uids.length ? Math.max(...uids) : undefined
+}
+
 /** Folders tried in order when the server marks none as `\Drafts`. */
 const FALLBACK_DRAFTS_FOLDERS = ["INBOX.Drafts", "Drafts"]
 

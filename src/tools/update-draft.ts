@@ -38,7 +38,9 @@ import {
 } from "./create-draft.js"
 import { elsewhere } from "./delete-draft.js"
 import {
+  appendKeepingKeywords,
   draftIdKeyword,
+  newestWithMessageId,
   draftIdOf,
   draftMessageId,
   formatDraft,
@@ -662,9 +664,10 @@ export async function updateDraft(
     const ownId = draftIdOf({ uid: staged.uid, flags: staged.flags }, folder)
     const token = decodeMessageId(ownId)?.kind === "uid" ? randomUUID() : ownId
 
-    let appended: { uid?: number } | false
+    let saved: Awaited<ReturnType<typeof appendKeepingKeywords>>
     try {
-      appended = await client.append(
+      saved = await appendKeepingKeywords(
+        client,
         folder.path,
         message,
         revisionFlags(staged.flags, token),
@@ -674,6 +677,7 @@ export async function updateDraft(
         `The server refused the edited draft: ${errorMessage(err)}. ${nothing}`,
       )
     }
+    const { appended, keywordsDropped } = saved
     if (!appended) {
       return errorResult(`The server refused the edited draft. ${nothing}`)
     }
@@ -682,13 +686,20 @@ export async function updateDraft(
     await client.mailboxOpen(folder.path)
     const newUid =
       appended.uid ??
-      Math.max(
-        0,
-        ...((await client.search(
-          { keyword: draftIdKeyword(token), deleted: false },
-          { uid: true },
-        )) || []),
+      (keywordsDropped
+        ? ((await newestWithMessageId(client, node.messageId())) ?? 0)
+        : Math.max(
+            0,
+            ...((await client.search(
+              { keyword: draftIdKeyword(token), deleted: false },
+              { uid: true },
+            )) || []),
+          ))
+    if (keywordsDropped && newUid === 0) {
+      return errorResult(
+        `The server did not say where it saved the edited draft, so it has no draftId. The pre-edit copy (${draftMessageId(folder, staged.uid)}) is still in Drafts. Find both with list_drafts before editing again.`,
       )
+    }
     let draftId = token
     if (newUid > 0) {
       const fresh = await client.fetchOne(

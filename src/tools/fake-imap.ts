@@ -52,6 +52,11 @@ export interface FakeFolder {
   permanentFlags?: string[]
   /** Keeps only system flags (`\Seen`), as a server without keywords does. */
   keepsNoKeywords?: boolean
+  /**
+   * As iCloud: an APPEND or STORE with a keyword holding a colon is refused
+   * whole, and a keyword SEARCH never matches.
+   */
+  refusesColonKeywords?: boolean
   messages: FakeMessage[]
 }
 
@@ -127,6 +132,16 @@ const hasTextBody = (raw: string): boolean =>
         /^Content-Type: text\/plain/im.test(block) &&
         !/^Content-Disposition: attachment/im.test(block),
     )
+
+const hasColonKeyword = (flags: string[]) =>
+  flags.some((f) => !f.startsWith("\\") && f.includes(":"))
+
+/** imapflow's error for a command the server answered with BAD. */
+const badResponse = (text: string) =>
+  Object.assign(new Error("Command failed"), {
+    responseStatus: "BAD",
+    responseText: text,
+  })
 
 /** The flags `folder` keeps of `flags`. */
 const kept = (folder: FakeFolder | undefined, flags: string[]) =>
@@ -230,12 +245,14 @@ export function fakeClient(
     }),
     messageFlagsAdd: vi.fn(async (range: string, flags: string[]) => {
       if (open?.refuseWrites) return false
+      if (open?.refusesColonKeywords && hasColonKeyword(flags)) return false
       commands.push(`STORE ${open?.path} ${range} +${flags.join(" ")}`)
       setFlags(range, (set) => flags.forEach((f) => set.add(f)))
       return true
     }),
     messageFlagsRemove: vi.fn(async (range: string, flags: string[]) => {
       if (open?.refuseWrites) return false
+      if (open?.refusesColonKeywords && hasColonKeyword(flags)) return false
       commands.push(`STORE ${open?.path} ${range} -${flags.join(" ")}`)
       setFlags(range, (set) => flags.forEach((f) => set.delete(f)))
       return true
@@ -288,6 +305,9 @@ export function fakeClient(
         const content = raw.toString()
         const dest = folders.find((f) => f.path === path)
         if (!dest) throw new Error(`Mailbox doesn't exist: ${path}`)
+        if (dest.refusesColonKeywords && hasColonKeyword(flags ?? [])) {
+          throw badResponse("Parse Error")
+        }
         commands.push(`APPEND ${path} (${(flags ?? []).join(" ")})`)
         const uid = Math.max(0, ...dest.messages.map((m) => m.uid)) + 1
         const messageId = headerOf(content, "Message-ID")
@@ -330,6 +350,12 @@ export function fakeClient(
       )
       if (JSON.stringify(q).includes('"emailId"') && !stable) {
         throw new Error("Missing server extension")
+      }
+      if (
+        open?.refusesColonKeywords &&
+        /"(un)?[kK]eyword"/.test(JSON.stringify(q))
+      ) {
+        return []
       }
       return (open?.messages ?? [])
         .filter((m) => matches(m, q))
