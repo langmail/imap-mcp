@@ -29,6 +29,7 @@ import {
   textResult,
   type Imap,
   type ToolResult,
+  DRAFT_SAFETY_LINE,
 } from "./imap.js"
 import {
   draftIdKeyword,
@@ -184,7 +185,8 @@ export const createDraftDescription = (canSend: boolean) =>
   "A forward carries the original's body and files. Attach a file already in the mailbox by the blobId get_email lists, and a file on disk by uploading it with upload_attachments and passing the blobId it returns; base64 content suits only a small file you generated. There is no file path. " +
   "If you may have staged this draft in an earlier session, check list_drafts first and edit that one with update_draft instead of staging another. " +
   "Returns the draftId, which get_draft and update_draft take, the sender, recipients, subject, a preview of the body and the attached files with their blobIds. " +
-  "Find the message to reply to or forward with search_emails or get_thread, and read it with get_email."
+  "Find the message to reply to or forward with search_emails or get_thread, and read it with get_email. " +
+  DRAFT_SAFETY_LINE
 
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+$/
 

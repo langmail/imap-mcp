@@ -99,7 +99,7 @@ export const searchEmailsShape = {
     .boolean()
     .optional()
     .describe(
-      `true finds only messages flagged as a to-do (the ${TODO_KEYWORD} keyword Langmail sets), false only messages without it. Leave out to match both.`,
+      `true finds only messages flagged as a to-do (the ${TODO_KEYWORD} keyword mark_emails sets), false only messages without it. Leave out to match both.`,
     ),
 }
 

@@ -17,7 +17,7 @@ import {
   uniqueIds,
 } from "./batch.js"
 import {
-  ACCOUNT_WRITE,
+  ACCOUNT_WRITE_IDEMPOTENT,
   errorResult,
   findPlace,
   placeOf,
@@ -93,7 +93,7 @@ export function registerArchiveEmails(imap: Imap, server: McpServer) {
       title: "Archive emails",
       description: ARCHIVE_EMAILS_DESCRIPTION,
       inputSchema: z.object(idsShape),
-      annotations: ACCOUNT_WRITE,
+      annotations: ACCOUNT_WRITE_IDEMPOTENT,
     },
     async (args) => archiveEmails(imap, args),
   )

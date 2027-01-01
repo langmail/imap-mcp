@@ -11,7 +11,11 @@ import {
   newComposeState,
   withIdempotency,
 } from "./compose-and-send.js"
-import { OUTWARD_DESTRUCTIVE, type Imap } from "./imap.js"
+import {
+  OUTWARD_DESTRUCTIVE,
+  SENT_PREVIEW_SAFETY_LINE,
+  type Imap,
+} from "./imap.js"
 import { SENT_SEARCH_DELAYS_MS, type Smtp } from "./send-draft.js"
 
 const MAX_RECIPIENTS = 50
@@ -78,7 +82,8 @@ export const REPLY_TO_MESSAGE_DESCRIPTION =
   "The recipients, the Re: subject and the In-Reply-To/References headers all come from the original message, and the original is quoted below your text the way a mail client does. " +
   "The reply goes out from the account's own address (IMAP_USERNAME) and carries no files; to reply from another address or with a file, use create_draft with inReplyTo, then send_draft. " +
   "On IMAP, the reply is written into Drafts, delivered by the SMTP server, then kept as one copy in Sent; when sending fails after that, the draft stays and the error names its id. " +
-  "Returns the sent message's messageId (read it back with get_email), the sender, recipients, subject and a preview of the body; there is no threadId on IMAP."
+  "Returns the sent message's messageId (read it back with get_email), the sender, recipients, subject and a preview of the body; there is no threadId on IMAP. " +
+  SENT_PREVIEW_SAFETY_LINE
 
 /** Registers reply_to_message, delivering through `smtp`. */
 export function registerReplyToMessage(

@@ -20,7 +20,7 @@ import {
   resolveDraft,
 } from "./drafts.js"
 import {
-  ACCOUNT_DESTRUCTIVE,
+  ACCOUNT_DESTRUCTIVE_IDEMPOTENT,
   decodeMessageId,
   errorMessage,
   errorResult,
@@ -47,8 +47,8 @@ export const DELETE_DRAFT_DESCRIPTION =
   "not find duplicates in their Drafts folder. Takes the draftId create_draft or update_draft returned, or one " +
   "list_drafts shows. The draft does not go to Trash and cannot be recovered; to change a draft rather than " +
   "remove it, use update_draft. Sent or received mail is " +
-  "refused (use trash_emails for that), as is a draft whose send is in progress. Returns the deleted " +
-  "draft's subject and recipients."
+  "refused (use trash_emails for that), as is a draft whose send is in progress. Re-running it on a " +
+  "draft already deleted changes nothing. Returns the deleted draft's subject and recipients."
 
 const NOTHING_DELETED = "Nothing was deleted."
 
@@ -178,7 +178,7 @@ export function registerDeleteDraft(imap: Imap, server: McpServer) {
       title: "Delete draft",
       description: DELETE_DRAFT_DESCRIPTION,
       inputSchema: z.object(deleteDraftShape),
-      annotations: ACCOUNT_DESTRUCTIVE,
+      annotations: ACCOUNT_DESTRUCTIVE_IDEMPOTENT,
     },
     async ({ draftId }) => deleteDraft(imap, draftId),
   )

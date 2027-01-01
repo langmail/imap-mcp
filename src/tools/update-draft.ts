@@ -64,6 +64,7 @@ import {
   textResult,
   type Imap,
   type ToolResult,
+  DRAFT_SAFETY_LINE,
 } from "./imap.js"
 import { SENDING_KEYWORD } from "./send-draft.js"
 
@@ -138,7 +139,7 @@ export const updateDraftShape = {
 export type UpdateDraftArgs = z.infer<z.ZodObject<typeof updateDraftShape>>
 
 export const UPDATE_DRAFT_DESCRIPTION =
-  "Edit a staged draft that has not been sent. Omitted fields keep their staged values; an empty " +
+  "Edit a staged draft that has not been sent. Use it when the user wants a change to a draft before it goes out, such as another recipient, a reworded body or a different file. Omitted fields keep their staged values; an empty " +
   "recipient or `attachments` array clears that field. Files already attached are carried across " +
   "untouched unless `attachments` is given, in which case the list is replaced wholesale: to keep a file, " +
   "pass the blobId get_draft lists for it (a file of another draft is attached the same way). Every edit gives " +
@@ -150,7 +151,8 @@ export const UPDATE_DRAFT_DESCRIPTION =
   "recoverable. If the draft has both a plain-text and an HTML body, pass both `text` and `html` or " +
   "neither; replacing one would leave the other saying the old thing. The sender and the reply threading " +
   "cannot be changed here; stage a new draft with create_draft instead, then retire this one with " +
-  "delete_draft. Returns the edited draft with its draftId."
+  "delete_draft. Returns the edited draft with its draftId. " +
+  DRAFT_SAFETY_LINE
 
 const unchanged = (draftId: string) => `Draft ${draftId} was left unchanged.`
 

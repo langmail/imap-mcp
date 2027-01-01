@@ -38,6 +38,7 @@ import {
   textResult,
   type Imap,
   type ToolResult,
+  DRAFT_SAFETY_LINE,
 } from "./imap.js"
 
 /** Set on a draft while it is being sent; kept when the outcome is unknown. */
@@ -92,7 +93,8 @@ export const SEND_DRAFT_DESCRIPTION =
   "Use it only once the user has reviewed this draft and asked for it to be sent; to write a message without sending it, use create_draft. " +
   "On IMAP, sending is two steps: the SMTP server delivers the message, then this server leaves one copy in Sent and removes the draft from Drafts, or marks it deleted where removing it would also remove other messages marked deleted there. If the second step fails, the result says the message went out anyway and must not be sent again. " +
   "A second send of the same draft is refused, and a repeat with the same idempotencyKey returns the first answer. Recipients on Bcc get the message without seeing each other. " +
-  "Returns the sender, recipients, subject and a preview of the body."
+  "Returns the sender, recipients, subject and a preview of the body. " +
+  DRAFT_SAFETY_LINE
 
 /** What phase 1 hands on. */
 export interface Reserved {

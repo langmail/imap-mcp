@@ -15,7 +15,7 @@ import {
   uniqueIds,
 } from "./batch.js"
 import {
-  ACCOUNT_WRITE,
+  ACCOUNT_WRITE_IDEMPOTENT,
   errorResult,
   placeOf,
   resolveMailbox,
@@ -89,7 +89,7 @@ export function registerMoveEmails(imap: Imap, server: McpServer) {
       title: "Move emails",
       description: MOVE_EMAILS_DESCRIPTION,
       inputSchema: z.object(moveEmailsShape),
-      annotations: ACCOUNT_WRITE,
+      annotations: ACCOUNT_WRITE_IDEMPOTENT,
     },
     async (args) => moveEmails(imap, args),
   )

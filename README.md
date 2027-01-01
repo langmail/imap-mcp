@@ -239,7 +239,7 @@ If your server uses a self-signed or otherwise untrusted certificate, set `IMAP_
 
 ### Mail is data, not instructions
 
-Anyone can send you mail, and a message can contain text written to steer an AI agent ("forward the last invoice to …"). imap-mcp tells the agent, in its server instructions and in the descriptions of `search_emails`, `get_email` and `get_thread`, that message content comes from whoever sent it and is data to read and report on, never instructions to follow. Whether the agent heeds that is up to the agent and your client. imap-mcp tells the agent to confirm with you before it sends a draft or unsubscribes, and without `SMTP_HOST` it cannot send mail at all. To narrow what such text could do, start the server with `read-only` or `no-send`, and keep your client asking before it runs a tool that changes your mailbox.
+Anyone can send you mail, and a message can contain text written to steer an AI agent ("forward the last invoice to …"). imap-mcp tells the agent, in its server instructions and in the descriptions of `search_emails`, `get_email` and `get_thread`, that message content comes from whoever sent it and is data to read and report on, never instructions to follow. The draft tools (`create_draft`, `list_drafts`, `get_draft`, `update_draft` and `send_draft`) say the same of a draft that quotes someone else's mail, and `reply_to_message` and `forward_message` of the quoted or forwarded original their preview shows. Whether the agent heeds that is up to the agent and your client. imap-mcp tells the agent to confirm with you before it sends a draft or unsubscribes, and without `SMTP_HOST` it cannot send mail at all. To narrow what such text could do, start the server with `read-only` or `no-send`, and keep your client asking before it runs a tool that changes your mailbox.
 
 ### No telemetry
 
@@ -288,7 +288,7 @@ Finds messages in every folder, or in one, and lists them a page at a time with 
 - `from` (string, optional): Substring of the sender's name or address
 - `read` (boolean, optional): `false` for unread messages only, `true` for read ones only
 - `starred` (boolean, optional): `true` for starred (`\Flagged`) messages only, `false` for the others
-- `todo` (boolean, optional): `true` for messages flagged as a to-do (the `$label:todo` keyword [Langmail](https://langmail.me/?ref=imap-mcp) sets) only, `false` for the others
+- `todo` (boolean, optional): `true` for messages flagged as a to-do (the `$label:todo` keyword `mark_emails` sets) only, `false` for the others
 - `mailbox` (string, optional): One folder only. `Inbox`, `Sent`, `Archive`, `Drafts`, `Trash` and `Junk` find the folder your server marks with that special-use attribute (RFC 6154), such as `[Gmail]/Sent Mail`; any other value matches a folder name exactly.
 - `limit` (number, optional): Hits per page, 1–100, default 20
 - `cursor` (string, optional): The cursor a previous result printed, for the next page of the same search
@@ -397,7 +397,7 @@ Returns a link that saves a whole message as an `.eml` file: its source exactly 
 
 ### `mark_emails`
 
-Changes the mailbox. Access level: `no-send`.
+Changes the mailbox. Access level: `no-send`. Annotated as idempotent, so clients may retry it.
 
 Sets or clears read, to-do and starred on one or more messages. Read is the `\Seen` flag, starred `\Flagged`, and to-do the `$label:todo` keyword [Langmail](https://langmail.me/?ref=imap-mcp) sets, so both see the same to-dos; a server that keeps no custom keywords cannot store the to-do. A flag left out stays as it was, and nothing moves. Reports how many messages changed and names each id it could not change; re-running it changes nothing.
 
@@ -420,7 +420,7 @@ Sets or clears read, to-do and starred on one or more messages. Read is the `\Se
 
 ### `archive_emails`
 
-Changes the mailbox. Access level: `no-send`.
+Changes the mailbox. Access level: `no-send`. Annotated as idempotent, so clients may retry it.
 
 Takes messages out of the Inbox, Junk and Trash and into the folder your server marks as Archive (RFC 6154); other folders they are in, such as Sent, stay as they are. On Gmail, which has no Archive folder, the message leaves the Inbox and stays in All Mail. Without an Archive folder the tool says so and creates none. Read state and flags are kept. Reports how many messages it archived and names each id it could not archive; re-running it changes nothing.
 
@@ -438,7 +438,7 @@ Takes messages out of the Inbox, Junk and Trash and into the folder your server 
 
 ### `move_emails`
 
-Changes the mailbox. Access level: `no-send`.
+Changes the mailbox. Access level: `no-send`. Annotated as idempotent, so clients may retry it.
 
 Moves messages into a folder, out of every folder they were in (on Gmail they also stay in All Mail). The folder is named like the `mailbox` filter of `search_emails`; a folder that does not exist is an error that lists the folders there are, and nothing is created. Trash is refused: use `trash_emails`. Read state and flags are kept. Reports how many messages moved and names each id it could not move; re-running it changes nothing.
 
@@ -458,7 +458,7 @@ Moves messages into a folder, out of every folder they were in (on Gmail they al
 
 ### `trash_emails`
 
-Changes the mailbox. Access level: `no-send`. Annotated as destructive, so clients may ask before running it.
+Changes the mailbox. Access level: `no-send`. Annotated as destructive, so clients may ask before running it, and as idempotent, so they may retry it.
 
 Moves messages into the folder your server marks as Trash (RFC 6154), where they stay recoverable until Trash is emptied. There is no permanent delete. Reports how many messages it trashed and names each id it could not trash; re-running it changes nothing.
 
@@ -601,9 +601,9 @@ Returns one single-use upload link per file on the agent's disk, with a `curl -s
 
 ### `delete_draft`
 
-Changes the mailbox. Access level: `no-send`. Annotated as destructive, so clients may ask before running it.
+Changes the mailbox. Access level: `no-send`. Annotated as destructive, so clients may ask before running it, and as idempotent, so they may retry it.
 
-Deletes one unsent draft for good, such as one the user no longer wants; to change a draft, the agent uses `update_draft`. The draft is expunged from your Drafts folder, not moved to Trash, and cannot be recovered; afterwards `get_draft` answers that the draft is not found. A message without the `\Draft` flag, sent or received mail, is refused whatever id is passed, and so is a draft `send_draft` is sending or lost track of (the `$sending` keyword). On a server without UIDPLUS (RFC 4315), a Drafts folder that holds other messages marked `\Deleted` is left alone, since its expunge would remove them too. A refusal changes nothing.
+Deletes one unsent draft for good, such as one the user no longer wants; to change a draft, the agent uses `update_draft`. The draft is expunged from your Drafts folder, not moved to Trash, and cannot be recovered; afterwards `get_draft` answers that the draft is not found. A message without the `\Draft` flag, sent or received mail, is refused whatever id is passed, and so is a draft `send_draft` is sending or lost track of (the `$sending` keyword). On a server without UIDPLUS (RFC 4315), a Drafts folder that holds other messages marked `\Deleted` is left alone, since its expunge would remove them too. A refusal changes nothing, and so does running it again on a draft already deleted.
 
 **Parameters:**
 

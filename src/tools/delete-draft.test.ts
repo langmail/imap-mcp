@@ -5,7 +5,7 @@ import { createDraft } from "./create-draft.js"
 import { deleteDraft, registerDeleteDraft } from "./delete-draft.js"
 import { fakeClient, type FakeFolder } from "./fake-imap.js"
 import { getDraft } from "./get-draft.js"
-import { ACCOUNT_DESTRUCTIVE, encodeMessageId } from "./imap.js"
+import { ACCOUNT_DESTRUCTIVE_IDEMPOTENT, encodeMessageId } from "./imap.js"
 
 const APP_DRAFT = [
   "From: dana@example.com",
@@ -69,7 +69,7 @@ describe("delete_draft", () => {
       "delete_draft",
       expect.objectContaining({
         title: "Delete draft",
-        annotations: ACCOUNT_DESTRUCTIVE,
+        annotations: ACCOUNT_DESTRUCTIVE_IDEMPOTENT,
       }),
       expect.any(Function),
     )
