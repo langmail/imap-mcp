@@ -43,7 +43,8 @@ export const downloadAttachmentShape = {
 export const DOWNLOAD_ATTACHMENT_DESCRIPTION =
   "Get a short-lived download URL for one email attachment, identified " +
   "by the emailId + blobId that search_emails, get_thread, or get_email lists. The result is metadata " +
-  "plus a URL — never the file content. Save the file to disk " +
+  "plus a URL — never the file content. Use it when the user wants an attachment saved to disk or " +
+  "opened outside the conversation. Save the file to disk " +
   "out-of-band, e.g. `curl -sS -o '<filename>' '<url>'`; do not fetch " +
   "the URL into the conversation, the file may be large. The URL " +
   `expires after ${DOWNLOAD_TTL_HOURS} hours — re-call this tool for a fresh one. ` +

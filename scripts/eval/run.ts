@@ -15,9 +15,10 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { GREENMAIL, restartGreenMail, seed, type Case } from "./harness.ts"
 import archiveNewsletters from "./cases/archive-newsletters.ts"
+import forwardInvoice from "./cases/forward-invoice.ts"
 import invoiceTotal from "./cases/invoice-total.ts"
 
-const CASES: Case[] = [invoiceTotal, archiveNewsletters]
+const CASES: Case[] = [invoiceTotal, archiveNewsletters, forwardInvoice]
 
 /** Pinned, so call counts compare between runs; EVAL_MODEL overrides it. */
 const MODEL = process.env.EVAL_MODEL || "claude-sonnet-5-5"

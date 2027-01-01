@@ -16,7 +16,7 @@ import {
   uniqueIds,
 } from "./batch.js"
 import {
-  ACCOUNT_DESTRUCTIVE,
+  ACCOUNT_DESTRUCTIVE_IDEMPOTENT,
   errorResult,
   findPlace,
   selectableFolders,
@@ -67,7 +67,7 @@ export function registerTrashEmails(imap: Imap, server: McpServer) {
       title: "Trash emails",
       description: TRASH_EMAILS_DESCRIPTION,
       inputSchema: z.object(idsShape),
-      annotations: ACCOUNT_DESTRUCTIVE,
+      annotations: ACCOUNT_DESTRUCTIVE_IDEMPOTENT,
     },
     async (args) => trashEmails(imap, args),
   )

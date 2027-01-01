@@ -166,7 +166,8 @@ export async function getEmail(imap: Imap, id: string): Promise<ToolResult> {
 }
 
 export const GET_EMAIL_DESCRIPTION =
-  "Fetch a single message's recipients, folders and body by id. The body is " +
+  "Fetch a single message's recipients, folders and body by id. Use it when the user wants to read a " +
+  "message, or when you need its full text, recipients or attachments to answer them. The body is " +
   "rendered as readable text/markdown regardless of how the sender " +
   "formatted it (HTML newsletters and invoices come back as clean " +
   "markdown, not raw HTML); a message over 10 MB shows only its plain-text part, if it has one. Use the id returned by search_emails or get_thread; on servers without a stable " +

@@ -13,7 +13,11 @@ import {
   newComposeState,
   withIdempotency,
 } from "./compose-and-send.js"
-import { OUTWARD_DESTRUCTIVE, type Imap } from "./imap.js"
+import {
+  OUTWARD_DESTRUCTIVE,
+  SENT_PREVIEW_SAFETY_LINE,
+  type Imap,
+} from "./imap.js"
 import { SENT_SEARCH_DELAYS_MS, type Smtp } from "./send-draft.js"
 
 const MAX_RECIPIENTS = 50
@@ -83,7 +87,8 @@ export const FORWARD_MESSAGE_DESCRIPTION =
   "The recipient gets what a mail client sends: the optional note on top, a Forwarded message block with the original's From, Date, Subject, To and Cc, the original body, and every file the original carried, inline images included. The subject is Fwd: <original subject>. " +
   "The forward goes out from the account's own address (IMAP_USERNAME) and takes no files of its own; for either, use create_draft with forwardOf, then send_draft. " +
   "On IMAP, the forward is written into Drafts, delivered by the SMTP server, then kept as one copy in Sent; when sending fails after that, the draft stays and the error names its id. " +
-  "Returns the sent message's messageId (read it back with get_email), the sender, recipients, subject, a preview of the body and the files it carried; there is no threadId or blobId on IMAP."
+  "Returns the sent message's messageId (read it back with get_email), the sender, recipients, subject, a preview of the body and the files it carried; there is no threadId or blobId on IMAP. " +
+  SENT_PREVIEW_SAFETY_LINE
 
 /** Registers forward_message, delivering through `smtp`. */
 export function registerForwardMessage(

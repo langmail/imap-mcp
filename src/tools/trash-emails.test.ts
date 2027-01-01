@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest"
 import type { McpServer } from "@modelcontextprotocol/server"
 
 import { fakeClient, type FakeFolder } from "./fake-imap.js"
-import { ACCOUNT_DESTRUCTIVE, encodeMessageId } from "./imap.js"
+import { ACCOUNT_DESTRUCTIVE_IDEMPOTENT, encodeMessageId } from "./imap.js"
 import { registerTrashEmails, trashEmails } from "./trash-emails.js"
 
 const msg = (uid: number, emailId?: string, flags?: string[]) => ({
@@ -27,7 +27,7 @@ describe("trash_emails", () => {
     registerTrashEmails(fakeClient([]).imap, server as unknown as McpServer)
     expect(server.registerTool).toHaveBeenCalledWith(
       "trash_emails",
-      expect.objectContaining({ annotations: ACCOUNT_DESTRUCTIVE }),
+      expect.objectContaining({ annotations: ACCOUNT_DESTRUCTIVE_IDEMPOTENT }),
       expect.any(Function),
     )
   })

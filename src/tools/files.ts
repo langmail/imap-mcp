@@ -8,11 +8,11 @@ import { missingSettings, setupErrorText } from "../config.js"
 import { errorResult, type ToolResult } from "./imap.js"
 
 /**
- * The difference from langmail-mcp each description states: the links point
- * at this server's own listener, by default on the user's machine.
+ * Where the links each description names point: this server's own listener,
+ * by default on the user's machine.
  */
 export const LOCAL_LINK_NOTE =
-  "Unlike langmail-mcp's, the URL is http://127.0.0.1 on the machine this server runs on (or MCP_PUBLIC_URL when the user set one), not HTTPS."
+  "The URL is http://127.0.0.1 on the machine this server runs on (or MCP_PUBLIC_URL when the user set one), not HTTPS."
 
 /** The tool error while the IMAP settings are incomplete and no link is served. */
 export const notSetUp = (): ToolResult =>

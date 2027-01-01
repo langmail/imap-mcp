@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest"
 import type { McpServer } from "@modelcontextprotocol/server"
 
 import { fakeClient, type FakeFolder } from "./fake-imap.js"
-import { ACCOUNT_WRITE, encodeMessageId } from "./imap.js"
+import { ACCOUNT_WRITE_IDEMPOTENT, encodeMessageId } from "./imap.js"
 import { archiveEmails, registerArchiveEmails } from "./archive-emails.js"
 
 const msg = (uid: number, emailId?: string, flags?: string[]) => ({
@@ -37,7 +37,7 @@ describe("archive_emails", () => {
     registerArchiveEmails(fakeClient([]).imap, server as unknown as McpServer)
     expect(server.registerTool).toHaveBeenCalledWith(
       "archive_emails",
-      expect.objectContaining({ annotations: ACCOUNT_WRITE }),
+      expect.objectContaining({ annotations: ACCOUNT_WRITE_IDEMPOTENT }),
       expect.any(Function),
     )
   })

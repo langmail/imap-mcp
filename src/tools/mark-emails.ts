@@ -18,7 +18,7 @@ import {
   uniqueIds,
 } from "./batch.js"
 import {
-  ACCOUNT_WRITE,
+  ACCOUNT_WRITE_IDEMPOTENT,
   errorMessage,
   errorResult,
   TODO_KEYWORD,
@@ -187,7 +187,7 @@ export function registerMarkEmails(imap: Imap, server: McpServer) {
       title: "Mark emails read, to-do or starred",
       description: MARK_EMAILS_DESCRIPTION,
       inputSchema: z.object(markEmailsShape),
-      annotations: ACCOUNT_WRITE,
+      annotations: ACCOUNT_WRITE_IDEMPOTENT,
     },
     async (args) => markEmails(imap, args),
   )

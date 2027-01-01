@@ -13,6 +13,7 @@ import { clientFactory } from "./config.js"
 import { createServer } from "./index.js"
 import { sharedConnection } from "./tools/imap.js"
 import type { AccessLevel } from "./access.js"
+import type { Smtp } from "./tools/send-draft.js"
 
 // No IMAP settings, so every tool call fails in-band without a network.
 const imap = sharedConnection(clientFactory({}))
@@ -24,9 +25,9 @@ afterEach(async () => {
   close = undefined
 })
 
-function serve(level: AccessLevel = "everything") {
+function serve(level: AccessLevel = "everything", smtp?: Smtp) {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
-  const handle = serveStdio(() => createServer(level, imap), {
+  const handle = serveStdio(() => createServer(level, imap, smtp), {
     transport: serverSide,
   })
   close = () => handle.close()
@@ -248,5 +249,44 @@ describe("send_draft, reply_to_message and forward_message", () => {
     const result = await client.callTool({ name: tool, arguments: args })
     expect(result.isError).toBe(true)
     expect(JSON.stringify(result.content)).toContain(`${tool} is not available`)
+  })
+})
+
+describe("what a client reads about the tools", () => {
+  // A stand-in SMTP transport, so the sending tools are listed too.
+  const smtp: Smtp = {
+    verify: () => Promise.resolve(),
+    sendMail: () => Promise.resolve({}),
+  }
+
+  async function listed() {
+    const client = new Client({ name: "client", version: "0" })
+    await client.connect(serve("everything", smtp))
+    const { tools } = await client.listTools()
+    return { client, tools }
+  }
+
+  it("marks the tools safe to retry as idempotent, and only those writes", async () => {
+    const { tools } = await listed()
+    const idempotentWrites = tools
+      .filter(
+        (t) => !t.annotations?.readOnlyHint && t.annotations?.idempotentHint,
+      )
+      .map((t) => t.name)
+      .sort()
+    expect(idempotentWrites).toEqual([
+      "archive_emails",
+      "delete_draft",
+      "mark_emails",
+      "move_emails",
+      "trash_emails",
+    ])
+  })
+
+  it("names no other product in the instructions, descriptions or arguments", async () => {
+    const { client, tools } = await listed()
+    expect(tools.map((t) => t.name)).toContain("send_draft")
+    expect(JSON.stringify(tools)).not.toMatch(/langmail/i)
+    expect(client.getInstructions() ?? "").not.toMatch(/langmail/i)
   })
 })
